@@ -39,11 +39,31 @@ static bool parse_uint(const char *text, uint32_t *out)
     return true;
 }
 
+static bool parse_epoch(const char *text, int64_t *out)
+{
+    const char *p = skip_space(text);
+    if (*p < '0' || *p > '9') return false;
+    uint64_t value = 0;
+    while (*p >= '0' && *p <= '9') {
+        value = value * 10u + (uint64_t)(*p - '0');
+        if (value > 4102444800ULL) return false; /* year 2100 */
+        p++;
+    }
+    if (*skip_space(p) != '\0' || value < 1700000000ULL) return false;
+    *out = (int64_t)value;
+    return true;
+}
+
 void companion_serial_parse(const char *line, companion_serial_result_t *out)
 {
     if (!out) return;
     out->command = COMPANION_SERIAL_CMD_UNKNOWN;
     out->goal = 0;
+    out->continuous = false;
+    out->epoch = 0;
+    out->accessory = 0;
+    out->wake_hour = 8;
+    out->sleep_hour = 22;
     if (!line) return;
 
     const char *p = skip_space(line);
@@ -64,7 +84,25 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
         return;
     }
     if (word_is(word, word_length, "focus")) {
-        out->command = no_args ? COMPANION_SERIAL_CMD_FOCUS : COMPANION_SERIAL_CMD_INVALID;
+        if (no_args) {
+            out->command = COMPANION_SERIAL_CMD_FOCUS;
+            out->continuous = false;
+            return;
+        }
+        const char *arg = rest;
+        const char *arg_end = arg;
+        while (*arg_end && !is_space(*arg_end)) arg_end++;
+        if (word_is(arg, (size_t)(arg_end - arg), "continuous") &&
+            *skip_space(arg_end) == '\0') {
+            out->command = COMPANION_SERIAL_CMD_FOCUS;
+            out->continuous = true;
+            return;
+        }
+        out->command = COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
+    if (word_is(word, word_length, "companion") || word_is(word, word_length, "stop")) {
+        out->command = no_args ? COMPANION_SERIAL_CMD_COMPANION : COMPANION_SERIAL_CMD_INVALID;
         return;
     }
     if (word_is(word, word_length, "standby")) {
@@ -85,6 +123,64 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
     }
     if (word_is(word, word_length, "clean")) {
         out->command = no_args ? COMPANION_SERIAL_CMD_CLEAN : COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
+    if (word_is(word, word_length, "time")) {
+        int64_t epoch = 0;
+        if (!parse_epoch(rest, &epoch)) {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        out->command = COMPANION_SERIAL_CMD_TIME;
+        out->epoch = epoch;
+        return;
+    }
+    if (word_is(word, word_length, "acc")) {
+        const char *arg = rest;
+        const char *arg_end = arg;
+        while (*arg_end && !is_space(*arg_end)) arg_end++;
+        size_t alen = (size_t)(arg_end - arg);
+        if (alen == 0 || *skip_space(arg_end) != '\0') {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        static const char *const k_acc[8] = {
+            "auto", "none", "glasses", "chef", "nightcap", "bow", "crown", "shades"
+        };
+        for (uint8_t i = 0; i < 8; i++) {
+            if (word_is(arg, alen, k_acc[i])) {
+                out->command = COMPANION_SERIAL_CMD_ACC;
+                out->accessory = i;
+                return;
+            }
+        }
+        out->command = COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
+    if (word_is(word, word_length, "schedule")) {
+        const char *p1 = rest;
+        if (*p1 < '0' || *p1 > '9') {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        uint32_t wake = 0;
+        while (*p1 >= '0' && *p1 <= '9') {
+            wake = wake * 10u + (uint32_t)(*p1 - '0');
+            if (wake > 24u) { out->command = COMPANION_SERIAL_CMD_INVALID; return; }
+            p1++;
+        }
+        if (!is_space(*p1)) {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        uint32_t sleep = 0;
+        if (!parse_uint(p1, &sleep) || wake > 22u || sleep < 1u || sleep > 24u || wake >= sleep) {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        out->command = COMPANION_SERIAL_CMD_SCHEDULE;
+        out->wake_hour = (uint8_t)wake;
+        out->sleep_hour = (uint8_t)sleep;
         return;
     }
     if (word_is(word, word_length, "goal")) {

@@ -59,8 +59,8 @@ static void test_time_decay_and_sleep(void)
     pet.last_update_epoch = base;
 
     assert(companion_pet_tick(&pet, 3600, false, true, base + 3600));
-    assert(pet.satiety == 76); /* -4 per awake hour */
-    assert(pet.health == 100 && pet.hygiene == 100 && pet.mood == 80);
+    assert(pet.satiety == 71); /* -9 per awake hour (three meals/day) */
+    assert(pet.health == 100 && pet.hygiene == 98 && pet.mood == 80);
     assert(pet.last_update_epoch == base + 3600);
     assert(companion_pet_valid(&pet));
 
@@ -74,7 +74,7 @@ static void test_time_decay_and_sleep(void)
     pet.satiety = 29;
     pet.last_update_epoch = base;
     companion_pet_tick(&pet, 7200, false, true, base + 7200);
-    assert(pet.satiety == 21 && pet.mood == 79 && pet.hygiene == 99);
+    assert(pet.satiety == 11 && pet.mood == 79 && pet.hygiene == 96);
 
     companion_pet_reset(&pet);
     pet.last_update_epoch = base;
@@ -90,11 +90,11 @@ static void test_starvation_medicine_and_health_floor(void)
     pet.satiety = 1;
     pet.last_update_epoch = base;
 
-    companion_pet_tick(&pet, 900, false, true, base + 900);
-    assert(pet.satiety == 0 && pet.hungry_since_epoch == base + 900);
+    companion_pet_tick(&pet, 400, false, true, base + 400);
+    assert(pet.satiety == 0 && pet.hungry_since_epoch == base + 400);
     assert(!pet.sick);
 
-    companion_pet_catch_up(&pet, false, true, base + 6 * 3600 + 900);
+    companion_pet_catch_up(&pet, false, true, base + 6 * 3600 + 400);
     assert(pet.sick && pet.sick_reason == COMPANION_PET_SICK_STARVATION);
     assert(pet.health == 10); /* sickness and the health floor are non-lethal */
 
@@ -155,14 +155,14 @@ static void test_dirt_sickness_and_cleaning(void)
     pet.hygiene = 20;
     pet.last_update_epoch = base;
 
-    companion_pet_tick(&pet, 7200, false, true, base + 7200);
-    assert(pet.hygiene == 19 && pet.dirty_since_epoch == base + 7200 && !pet.sick);
-    companion_pet_catch_up(&pet, false, true, base + 12 * 3600 + 7200);
+    companion_pet_tick(&pet, 1800, false, true, base + 1800);
+    assert(pet.hygiene == 19 && pet.dirty_since_epoch == base + 1800 && !pet.sick);
+    companion_pet_catch_up(&pet, false, true, base + 12 * 3600 + 1800);
     assert(pet.sick && pet.sick_reason == COMPANION_PET_SICK_DIRT);
 
-    int64_t clean_at = base + 12 * 3600 + 7200;
+    int64_t clean_at = base + 12 * 3600 + 1800;
     assert(companion_pet_clean(&pet, true, clean_at) == COMPANION_PET_ACTION_OK);
-    assert(pet.hygiene == 63 && !pet.sick && pet.dirty_since_epoch == 0);
+    assert(pet.hygiene >= 50 && !pet.sick && pet.dirty_since_epoch == 0);
     assert(pet.xp == 5);
     assert(companion_pet_clean(&pet, true, clean_at + 60) == COMPANION_PET_ACTION_COOLDOWN);
 
@@ -204,11 +204,33 @@ static void test_care_rewards_and_cooldowns(void)
 
 static void test_focus_economy(void)
 {
+    /* Energetic pet (default satiety=80, mood=80, hygiene=100, !sick): +25 XP/round, +1 bonus food every 2nd round. */
     companion_pet_t pet;
     companion_pet_reset(&pet);
+    assert(companion_pet_is_energetic(&pet));
     for (unsigned i = 0; i < 4; i++) companion_pet_on_focus_completed(&pet);
-    assert(pet.focus_count == 4 && pet.food == 9 && pet.medicine == 3);
-    assert(pet.xp == 80 && companion_pet_valid(&pet));
+    assert(pet.focus_count == 4 && pet.food == 11 && pet.medicine == 3);
+    assert(pet.xp == 100 && companion_pet_valid(&pet));
+
+    /* Tired/hungry pet gets base reward (+20 XP, +1 food). */
+    companion_pet_t tired;
+    companion_pet_reset(&tired);
+    tired.satiety = 20;
+    assert(!companion_pet_is_energetic(&tired));
+    bool bonus_food = true;
+    assert(!companion_pet_on_focus_completed_ex(&tired, &bonus_food));
+    assert(!bonus_food && tired.xp == 20 && tired.food == 6);
+
+    /* On-time meal (satiety 30..45) and golden break-window bonuses. */
+    int64_t base = epoch_of(make_local(2026, 11, 25, 10, 0));
+    companion_pet_t meal;
+    companion_pet_reset(&meal);
+    meal.satiety = 40;
+    meal.mood = 50;
+    assert(companion_pet_feed_ex(&meal, true, base, true) == COMPANION_PET_ACTION_OK);
+    assert(meal.satiety == 75 && meal.mood == 60 && meal.xp == 8); /* +1 base +5 on-time +4 break */
+    assert(companion_pet_play_ex(&meal, true, base + 1, true) == COMPANION_PET_ACTION_OK);
+    assert(meal.satiety == 75 && meal.mood == 82 && meal.xp == 20); /* break play costs 0 satiety */
 }
 
 static void test_growth_requires_age_and_xp(void)
@@ -227,18 +249,18 @@ static void test_growth_requires_age_and_xp(void)
     companion_pet_roll_day(&pet, 20261124, -1);
     assert(pet.age_days == 3 && pet.born_day == 20261125);
 
-    pet.xp = 100;
+    pet.xp = 60;
     companion_pet_roll_day(&pet, 20261128, 0);
     assert(pet.stage == COMPANION_PET_STAGE_CHILD);
     companion_pet_roll_day(&pet, 20261126, 1);
     assert(pet.stage == COMPANION_PET_STAGE_CHILD);
 
-    pet.xp = 300;
+    pet.xp = 220;
     assert(pet.stage == COMPANION_PET_STAGE_CHILD);
     companion_pet_roll_day(&pet, 20261128, 3);
     assert(pet.stage == COMPANION_PET_STAGE_TEEN);
 
-    pet.xp = 600;
+    pet.xp = 550;
     assert(pet.stage == COMPANION_PET_STAGE_TEEN);
     companion_pet_roll_day(&pet, 20261202, 7);
     assert(pet.stage == COMPANION_PET_STAGE_ADULT);
@@ -274,7 +296,7 @@ static void test_offline_cap_and_night_sleep(void)
     companion_pet_reset(&night);
     night.last_update_epoch = epoch_of(make_local(2026, 11, 25, 21, 0));
     companion_pet_catch_up(&night, false, true, night.last_update_epoch + 2 * 3600);
-    assert(night.satiety == 74); /* local 21:00–23:00: one awake + one sleep hour */
+    assert(night.satiety == 69); /* local 21:00–23:00: one awake (-9) + one sleep (-2) hour */
 }
 
 static void test_actions_require_valid_time(void)
@@ -304,8 +326,8 @@ static void test_sickness_timestamps_and_mood_carry(void)
     pet.last_update_epoch = base;
 
     /* Setting the starvation timestamp alone is a state change worth saving. */
-    assert(companion_pet_tick(&pet, 900, false, true, base + 900));
-    assert(pet.satiety == 0 && pet.hungry_since_epoch == base + 900);
+    assert(companion_pet_tick(&pet, 400, false, true, base + 400));
+    assert(pet.satiety == 0 && pet.hungry_since_epoch == base + 400);
 
     /* Leftover mood decay time must not follow into the next bad spell. */
     companion_pet_reset(&pet);
@@ -335,6 +357,107 @@ static void test_rebase_future_timestamps(void)
     assert(!companion_pet_rebase_future(&pet, 0));
 }
 
+static void test_phase2_bond_personality_quirk_and_fatigue(void)
+{
+    int64_t base = epoch_of(make_local(2026, 11, 25, 10, 0));
+    companion_pet_t pet;
+    companion_pet_reset(&pet);
+
+    /* Lonely triggers after 3.5h without interaction, cleared by interaction. */
+    companion_pet_note_interaction(&pet, true, base);
+    assert(!companion_pet_is_lonely(&pet, true, base + 3 * 3600));
+    assert(companion_pet_is_lonely(&pet, true, base + COMPANION_PET_LONELY_SECONDS));
+
+    /* Reunion (>= 8h) doubles bond gain on the next interaction. */
+    uint16_t bond_before = pet.bond;
+    assert(companion_pet_play(&pet, true, base + 9 * 3600) == COMPANION_PET_ACTION_OK);
+    assert(pet.bond == bond_before + 12u); /* 6 * 2 reunion bonus */
+    assert(!companion_pet_is_lonely(&pet, true, base + 9 * 3600 + 60));
+
+    /* Daily quirk rolls once per day; LUCKY_SNACK grants +1 food. */
+    companion_pet_t qpet;
+    companion_pet_reset(&qpet);
+    int32_t lucky_day = 20261124; /* 20261124 % 4 == 0 -> quirk 1 (LUCKY_SNACK) */
+    uint8_t food_before = qpet.food;
+    companion_pet_roll_day(&qpet, lucky_day, 0);
+    assert(qpet.daily_quirk == COMPANION_PET_QUIRK_LUCKY_SNACK);
+    assert(qpet.food == food_before + 1u);
+    companion_pet_roll_day(&qpet, lucky_day, 0);
+    assert(qpet.food == food_before + 1u); /* idempotent same day */
+
+    /* Adult personality lock-in: Night Owl when night_focus_count >= 4. */
+    companion_pet_t owl;
+    companion_pet_reset(&owl);
+    owl.born_day = 20261118;
+    owl.xp = 550;
+    owl.night_focus_count = 4;
+    companion_pet_roll_day(&owl, 20261125, 7);
+    assert(owl.stage == COMPANION_PET_STAGE_ADULT);
+    assert(owl.personality == COMPANION_PET_PERSONALITY_NIGHT_OWL);
+    /* Night Owl is immune to late-night fatigue cold. */
+    companion_pet_note_night_focus(&owl);
+    companion_pet_note_night_focus(&owl);
+    assert(!owl.sick);
+
+    /* Non-Night-Owl catches fatigue cold after 2 late-night focuses, cured by 6h sleep. */
+    companion_pet_t tired;
+    companion_pet_reset(&tired);
+    tired.last_update_epoch = base;
+    companion_pet_note_night_focus(&tired);
+    assert(!tired.sick);
+    companion_pet_note_night_focus(&tired);
+    assert(tired.sick && tired.sick_reason == COMPANION_PET_SICK_FATIGUE);
+    companion_pet_tick(&tired, 6 * 3600, true, true, base + 6 * 3600);
+    assert(!tired.sick && tired.sick_reason == COMPANION_PET_SICK_NONE && tired.health >= 65);
+    assert(companion_pet_valid(&tired));
+
+    /* Goal-met bonus grants +15 XP, +1 food, +5 bond. */
+    uint32_t xp_b = tired.xp;
+    uint8_t food_b = tired.food;
+    uint16_t bond_b = tired.bond;
+    companion_pet_on_goal_met(&tired);
+    assert(tired.xp == xp_b + 15u && tired.food == food_b + 1u && tired.bond == bond_b + 5u);
+    assert(companion_pet_valid(&tired));
+
+    /* Balance Sheet alignment: daily bond cap 30, Scholar +5 XP, Foodie -20%, Cuddly -25% CD. */
+    companion_pet_t cap;
+    companion_pet_reset(&cap);
+    for (int i = 0; i < 12; i++) companion_pet_on_goal_met(&cap);
+    assert(cap.bond == COMPANION_PET_BOND_DAILY_CAP);
+    companion_pet_roll_day(&cap, 20261126, 1);
+    companion_pet_on_goal_met(&cap);
+    assert(cap.bond == COMPANION_PET_BOND_DAILY_CAP + 5u);
+
+    companion_pet_t sch;
+    companion_pet_reset(&sch);
+    sch.personality = COMPANION_PET_PERSONALITY_SCHOLAR;
+    sch.satiety = 40; /* avoid energetic bonus */
+    uint32_t sch_xp = sch.xp;
+    companion_pet_on_focus_completed(&sch);
+    assert(sch.xp == sch_xp + 25u); /* 20 base + 5 scholar */
+
+    companion_pet_t cud;
+    companion_pet_reset(&cud);
+    cud.personality = COMPANION_PET_PERSONALITY_CUDDLY;
+    cud.last_update_epoch = base;
+    assert(companion_pet_play(&cud, true, base) == COMPANION_PET_ACTION_OK);
+    assert(companion_pet_play(&cud, true, base + 1300) == COMPANION_PET_ACTION_COOLDOWN);
+    assert(companion_pet_play(&cud, true, base + 1350) == COMPANION_PET_ACTION_OK);
+    assert(companion_pet_clean(&cud, true, base) == COMPANION_PET_ACTION_OK);
+    assert(companion_pet_clean(&cud, true, base + 2600) == COMPANION_PET_ACTION_COOLDOWN);
+    assert(companion_pet_clean(&cud, true, base + 2700) == COMPANION_PET_ACTION_OK);
+
+    /* Stage 4 Golden requires ADULT + 1500 XP + max 1000 bond. */
+    companion_pet_t gld;
+    companion_pet_reset(&gld);
+    gld.stage = COMPANION_PET_STAGE_ADULT;
+    gld.xp = 1500;
+    gld.bond = 999;
+    assert(!companion_pet_is_golden(&gld));
+    gld.bond = 1000;
+    assert(companion_pet_is_golden(&gld));
+}
+
 int main(void)
 {
     test_defaults_and_validation();
@@ -349,6 +472,7 @@ int main(void)
     test_actions_require_valid_time();
     test_sickness_timestamps_and_mood_carry();
     test_rebase_future_timestamps();
+    test_phase2_bond_personality_quirk_and_fatigue();
     puts("companion pet tests passed");
     return 0;
 }

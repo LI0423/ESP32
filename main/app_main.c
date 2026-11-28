@@ -2,6 +2,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "asset_store.h"
 #include "companion_model.h"
 #include "companion_progress.h"
 #include "companion_schedule.h"
@@ -40,12 +41,13 @@ static void publish_status(void)
         "{\"v\":1,\"type\":\"status\",\"phase\":\"%s\",\"remaining\":%lu,"
         "\"total\":%lu,\"completed\":%lu,\"goal\":%lu,\"streak\":%lu,"
         "\"vitality\":\"%s\","
-        "\"pet\":{\"stage\":\"%s\",\"age_days\":%lu,\"satiety\":%u,"
+        "\"pet\":{\"stage\":\"%s\",\"personality\":\"%s\",\"quirk\":\"%s\","
+        "\"age_days\":%lu,\"bond\":%u,\"satiety\":%u,"
         "\"health\":%u,\"mood\":%u,\"hygiene\":%u,\"food\":%u,"
         "\"medicine\":%u,\"xp\":%lu,\"focus_count\":%lu,\"sick\":%s,"
-        "\"sick_reason\":\"%s\"},"
+        "\"sick_reason\":\"%s\",\"lonely\":%s,\"energetic\":%s},"
         "\"online\":%s,\"time_valid\":%s,"
-        "\"standby\":%s,\"clock\":\"%s\",\"date\":\"%s\"}\n",
+        "\"standby\":%s,\"continuous_focus\":%s,\"clock\":\"%s\",\"date\":\"%s\"}\n",
         companion_phase_name(state.phase),
         (unsigned long)state.remaining_seconds,
         (unsigned long)state.total_seconds,
@@ -54,16 +56,22 @@ static void publish_status(void)
         (unsigned long)state.streak,
         companion_vitality_name(state.vitality),
         companion_pet_stage_name((companion_pet_stage_t)state.pet.stage),
+        companion_pet_personality_name((companion_pet_personality_t)state.pet.personality),
+        companion_pet_quirk_name((companion_pet_quirk_t)state.pet.daily_quirk),
         (unsigned long)state.pet.age_days,
+        state.pet.bond,
         state.pet.satiety, state.pet.health, state.pet.mood, state.pet.hygiene,
         state.pet.food, state.pet.medicine,
         (unsigned long)state.pet.xp,
         (unsigned long)state.pet.focus_count,
         state.pet.sick ? "true" : "false",
         companion_pet_sick_reason_name((companion_pet_sick_reason_t)state.pet.sick_reason),
+        state.lonely ? "true" : "false",
+        state.energetic ? "true" : "false",
         state.online ? "true" : "false",
         state.time_valid ? "true" : "false",
         state.standby ? "true" : "false",
+        state.continuous_focus ? "true" : "false",
         state.clock, state.date);
     if (length <= 0 || (size_t)length >= sizeof(line)) return;
     xSemaphoreTake(s_output_lock, portMAX_DELAY);
@@ -251,7 +259,7 @@ static void handle_serial_command(const char *line)
     case COMPANION_SERIAL_CMD_UNKNOWN:
         break;
     case COMPANION_SERIAL_CMD_INVALID:
-        print_serial_line("error: usage: goal <1-99> | focus | standby | feed | medicine | play | clean | status | token\n");
+        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | status | token\n");
         break;
     case COMPANION_SERIAL_CMD_TOKEN: {
         companion_config_t current;
@@ -281,8 +289,13 @@ static void handle_serial_command(const char *line)
         break;
     }
     case COMPANION_SERIAL_CMD_FOCUS:
-        companion_model_start_fresh_focus();
-        print_serial_line("focus started\n");
+        companion_model_start_focus(result.continuous);
+        print_serial_line(result.continuous ? "continuous focus started\n" : "focus started\n");
+        publish_status();
+        break;
+    case COMPANION_SERIAL_CMD_COMPANION:
+        companion_model_enter_companion();
+        print_serial_line("companion mode active\n");
         publish_status();
         break;
     case COMPANION_SERIAL_CMD_STANDBY:
@@ -302,6 +315,37 @@ static void handle_serial_command(const char *line)
     case COMPANION_SERIAL_CMD_CLEAN:
         handle_pet_action(COMPANION_PET_ACTION_CLEAN, "clean");
         break;
+    case COMPANION_SERIAL_CMD_TIME:
+        companion_network_set_manual_time(result.epoch);
+        companion_model_set_time(true);
+        print_serial_line("time synced\n");
+        publish_status();
+        break;
+    case COMPANION_SERIAL_CMD_ACC: {
+        esp_err_t err = companion_config_set_accessory(result.accessory);
+        if (err != ESP_OK) {
+            print_serial_line("error: accessory save failed\n");
+            break;
+        }
+        companion_model_set_accessory(result.accessory);
+        print_serial_line("accessory saved\n");
+        publish_status();
+        break;
+    }
+    case COMPANION_SERIAL_CMD_SCHEDULE: {
+        esp_err_t err = companion_config_set_schedule(result.wake_hour, result.sleep_hour);
+        if (err != ESP_OK) {
+            print_serial_line("error: schedule save failed\n");
+            break;
+        }
+        companion_schedule_set_hours(result.wake_hour, result.sleep_hour);
+        char ack[64];
+        snprintf(ack, sizeof(ack), "schedule %02u:00-%02u:00 saved\n",
+                 result.wake_hour, result.sleep_hour);
+        print_serial_line(ack);
+        publish_status();
+        break;
+    }
     }
 }
 
@@ -317,9 +361,12 @@ void app_main(void)
     companion_config_t config;
     uint8_t brightness = 75;
     uint32_t daily_goal = COMPANION_DAILY_GOAL_DEFAULT;
+    uint8_t accessory = 0;
     if (companion_config_get(&config) == ESP_OK) {
         brightness = config.brightness;
         if (config.daily_goal) daily_goal = config.daily_goal;
+        accessory = config.accessory;
+        companion_schedule_set_hours(config.wake_hour, config.sleep_hour);
         lcd_init();
         lcd_set_brightness(brightness);
     } else {
@@ -346,11 +393,15 @@ void app_main(void)
     s_restore_pending = true;
     companion_model_init(&s_boot_timer);
     companion_model_set_configured_brightness(brightness);
+    companion_model_set_accessory(accessory);
     companion_model_load_schedule(s_boot_record.day_key, s_boot_record.standby_until_epoch,
                                   s_boot_record.work_hours_override);
     companion_model_load_progress(daily_goal, s_boot_record.streak, s_boot_record.goal_met_today,
                                   s_boot_record.missed_day);
     companion_model_load_pet(&s_boot_pet_record.pet);
+    if (deskpal_assets_init() != ESP_OK) {
+        ESP_LOGW(TAG, "assets partition unavailable; UI will run without sprites");
+    }
     companion_ui_init();
     pad_ota_init();
 

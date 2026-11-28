@@ -41,6 +41,8 @@ typedef enum {
 } companion_boot_action_t;
 
 bool companion_time_plausible(int64_t epoch);
+void companion_schedule_set_hours(uint8_t wake_hour, uint8_t sleep_hour);
+void companion_schedule_get_hours(uint8_t *wake_hour, uint8_t *sleep_hour);
 bool companion_is_work_hours_minute(int minute_of_day);
 int companion_local_minute_of_day(const struct tm *local);
 int32_t companion_local_day_key(const struct tm *local);

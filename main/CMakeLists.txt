@@ -9,6 +9,7 @@ endif()
 idf_component_register(
     SRCS
         "app_main.c"
+        "asset_store.c"
         "companion_model.c"
         "companion_pet.c"
         "companion_progress.c"
@@ -21,7 +22,6 @@ idf_component_register(
         "network.c"
         "ota.c"
         "provisioning.c"
-        "../assets/deskpal/deskpal_sprites.c"
     INCLUDE_DIRS
         "."
         "../assets/deskpal"
@@ -41,4 +41,7 @@ idf_component_register(
         mbedtls
         mdns
         nvs_flash
+        spiffs
 )
+
+spiffs_create_partition_image(assets ../assets/deskpal/spiffs_image FLASH_IN_PROJECT)

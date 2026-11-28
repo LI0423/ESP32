@@ -12,12 +12,16 @@ extern "C" {
 #define COMPANION_PET_FOOD_MAX 99u
 #define COMPANION_PET_MEDICINE_MAX 99u
 #define COMPANION_PET_XP_MAX 1000000u
+#define COMPANION_PET_BOND_MAX 1000u
+#define COMPANION_PET_BOND_DAILY_CAP 30u
 #define COMPANION_PET_EPOCH_MAX 0xffffffffLL
 
 #define COMPANION_PET_FEED_COOLDOWN_SECONDS (10u * 60u)
 #define COMPANION_PET_MEDICINE_COOLDOWN_SECONDS (6u * 60u * 60u)
 #define COMPANION_PET_PLAY_COOLDOWN_SECONDS (30u * 60u)
 #define COMPANION_PET_CLEAN_COOLDOWN_SECONDS (60u * 60u)
+#define COMPANION_PET_LONELY_SECONDS (3u * 3600u + 30u * 60u)
+#define COMPANION_PET_REUNION_SECONDS (8u * 3600u)
 #define COMPANION_PET_OFFLINE_MAX_SECONDS (48u * 60u * 60u)
 
 typedef enum {
@@ -32,7 +36,24 @@ typedef enum {
     COMPANION_PET_SICK_STARVATION,
     COMPANION_PET_SICK_OVERFEED,
     COMPANION_PET_SICK_DIRT,
+    COMPANION_PET_SICK_FATIGUE,
 } companion_pet_sick_reason_t;
+
+typedef enum {
+    COMPANION_PET_PERSONALITY_NONE = 0,
+    COMPANION_PET_PERSONALITY_SCHOLAR,
+    COMPANION_PET_PERSONALITY_FOODIE,
+    COMPANION_PET_PERSONALITY_CUDDLY,
+    COMPANION_PET_PERSONALITY_NIGHT_OWL,
+} companion_pet_personality_t;
+
+typedef enum {
+    COMPANION_PET_QUIRK_NONE = 0,
+    COMPANION_PET_QUIRK_LUCKY_SNACK,
+    COMPANION_PET_QUIRK_PLAYFUL_DAY,
+    COMPANION_PET_QUIRK_COZY_DAY,
+    COMPANION_PET_QUIRK_STUDY_SPARK,
+} companion_pet_quirk_t;
 
 typedef enum {
     COMPANION_PET_ACTION_NONE = 0,
@@ -80,6 +101,20 @@ typedef struct {
     uint32_t health_carry_seconds;
     uint32_t hygiene_carry_seconds;
     uint32_t mood_carry_seconds;
+    /* Phase 2: bond, personality, daily quirk, lonely tracking, fatigue recovery. */
+    uint16_t bond;
+    uint16_t feed_count;
+    uint16_t care_count;
+    uint16_t night_focus_count;
+    uint8_t personality;
+    uint8_t daily_quirk;
+    int32_t quirk_day;
+    int64_t last_interaction_epoch;
+    uint32_t sleep_recovery_seconds;
+    uint8_t night_focus_tonight;
+    /* Runtime daily caps (reset on day rollover, not persisted in v3 NVS blob). */
+    uint8_t bond_gained_today;
+    bool reunion_used_today;
 } companion_pet_t;
 
 void companion_pet_reset(companion_pet_t *pet);
@@ -97,18 +132,31 @@ bool companion_pet_catch_up(companion_pet_t *pet, bool sleeping, bool time_valid
 
 companion_pet_action_result_t companion_pet_feed(companion_pet_t *pet, bool time_valid,
                                                   int64_t now_epoch);
+companion_pet_action_result_t companion_pet_feed_ex(companion_pet_t *pet, bool time_valid,
+                                                     int64_t now_epoch, bool in_break);
 companion_pet_action_result_t companion_pet_medicine(companion_pet_t *pet, bool time_valid,
                                                       int64_t now_epoch);
 companion_pet_action_result_t companion_pet_play(companion_pet_t *pet, bool time_valid,
                                                  int64_t now_epoch);
+companion_pet_action_result_t companion_pet_play_ex(companion_pet_t *pet, bool time_valid,
+                                                    int64_t now_epoch, bool in_break);
 companion_pet_action_result_t companion_pet_clean(companion_pet_t *pet, bool time_valid,
                                                   int64_t now_epoch);
+bool companion_pet_is_energetic(const companion_pet_t *pet);
+bool companion_pet_is_golden(const companion_pet_t *pet);
+bool companion_pet_is_lonely(const companion_pet_t *pet, bool time_valid, int64_t now_epoch);
+void companion_pet_note_interaction(companion_pet_t *pet, bool time_valid, int64_t now_epoch);
+void companion_pet_note_night_focus(companion_pet_t *pet);
+void companion_pet_on_goal_met(companion_pet_t *pet);
 void companion_pet_on_focus_completed(companion_pet_t *pet);
+bool companion_pet_on_focus_completed_ex(companion_pet_t *pet, bool *bonus_food_out);
 
 companion_vitality_t companion_pet_vitality(const companion_pet_t *pet);
 const char *companion_pet_stage_name(companion_pet_stage_t stage);
 const char *companion_pet_stage_short_name(companion_pet_stage_t stage);
 const char *companion_pet_sick_reason_name(companion_pet_sick_reason_t reason);
+const char *companion_pet_personality_name(companion_pet_personality_t personality);
+const char *companion_pet_quirk_name(companion_pet_quirk_t quirk);
 const char *companion_pet_action_result_name(companion_pet_action_result_t result);
 
 #ifdef __cplusplus

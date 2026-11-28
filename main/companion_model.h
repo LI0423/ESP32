@@ -10,6 +10,19 @@
 extern "C" {
 #endif
 
+/* Transient HUD notices, ordered by priority (higher wins). */
+typedef enum {
+    COMPANION_NOTICE_NONE = 0,
+    COMPANION_NOTICE_REUNION,         /* MISSED YOU! */
+    COMPANION_NOTICE_FOCUS_REWARD,    /* +20XP +1FOOD */
+    COMPANION_NOTICE_FOCUS_BONUS,     /* +25XP BONUS! */
+    COMPANION_NOTICE_MEDICINE_REWARD, /* +1 MEDICINE */
+    COMPANION_NOTICE_BOND_UP,         /* BOND UP! */
+    COMPANION_NOTICE_CURED,           /* CURED! */
+    COMPANION_NOTICE_GOAL_MET,        /* GOAL MET! */
+    COMPANION_NOTICE_LEVEL_UP,        /* EVOLVED! */
+} companion_notice_t;
+
 typedef struct {
     companion_phase_t phase;
     uint32_t remaining_seconds;
@@ -20,15 +33,21 @@ typedef struct {
     bool online;
     bool time_valid;
     bool standby;
+    bool continuous_focus;
     bool work_hours_override;
     bool missed_day;             /* legacy goal statistic; not pet sickness */
     int32_t day_key;
     int64_t standby_until_epoch;
     companion_vitality_t vitality; /* derived from the pet: full / hungry / sick */
+    bool lonely;
+    bool energetic;
     companion_pet_t pet;
     companion_pet_action_t pet_action;
     companion_pet_action_result_t pet_action_result;
     uint8_t pet_action_seconds;
+    companion_notice_t notice;
+    uint8_t notice_seconds;
+    uint8_t accessory; /* 0=auto, 1=none, 2=glasses, 3=chef, 4=nightcap, 5=bow, 6=crown, 7=shades */
     char clock[9];
     char date[16];
 } companion_state_t;
@@ -62,7 +81,11 @@ void companion_model_load_progress(uint32_t daily_goal, uint32_t streak, bool go
 void companion_model_load_pet(const companion_pet_t *pet);
 companion_pet_action_result_t companion_model_pet_action(companion_pet_action_t action);
 void companion_model_set_daily_goal(uint32_t daily_goal);
+void companion_model_set_accessory(uint8_t accessory);
+bool companion_model_start_legacy(void);
+void companion_model_start_focus(bool continuous);
 void companion_model_start_fresh_focus(void);
+void companion_model_enter_companion(void);
 void companion_model_standby_until_morning(void);
 void companion_model_set_configured_brightness(uint8_t brightness);
 bool companion_model_brightness_changed(uint8_t *out_percent);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -15,17 +16,26 @@ typedef enum {
     COMPANION_SERIAL_CMD_STATUS,
     COMPANION_SERIAL_CMD_GOAL,
     COMPANION_SERIAL_CMD_FOCUS,
+    COMPANION_SERIAL_CMD_COMPANION,
     COMPANION_SERIAL_CMD_STANDBY,
     COMPANION_SERIAL_CMD_FEED,
     COMPANION_SERIAL_CMD_MEDICINE,
     COMPANION_SERIAL_CMD_PLAY,
     COMPANION_SERIAL_CMD_CLEAN,
+    COMPANION_SERIAL_CMD_TIME,
+    COMPANION_SERIAL_CMD_ACC,
+    COMPANION_SERIAL_CMD_SCHEDULE,
     COMPANION_SERIAL_CMD_INVALID,     /* recognised command, bad arguments */
 } companion_serial_command_t;
 
 typedef struct {
     companion_serial_command_t command;
-    uint32_t goal; /* valid only for COMPANION_SERIAL_CMD_GOAL */
+    uint32_t goal;    /* valid only for COMPANION_SERIAL_CMD_GOAL */
+    bool continuous;  /* valid only for COMPANION_SERIAL_CMD_FOCUS */
+    int64_t epoch;    /* valid only for COMPANION_SERIAL_CMD_TIME */
+    uint8_t accessory;/* valid only for COMPANION_SERIAL_CMD_ACC */
+    uint8_t wake_hour;/* valid only for COMPANION_SERIAL_CMD_SCHEDULE */
+    uint8_t sleep_hour;/* valid only for COMPANION_SERIAL_CMD_SCHEDULE */
 } companion_serial_result_t;
 
 /*

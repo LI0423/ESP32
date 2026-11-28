@@ -85,4 +85,11 @@ void lcd_blit_indexed(int dst_x, int dst_y, int w, int h,
                       const uint8_t *indices,
                       const uint16_t *palette, int palette_len,
                       uint8_t transparent_index);
+/* Bottom-center anchored nearest-neighbor scaled blit (scale_x/y in percent, 100 = 1:1). */
+void lcd_blit_indexed_scaled(int anchor_cx, int anchor_bottom_y,
+                             int src_w, int src_h,
+                             int scale_x_pct, int scale_y_pct,
+                             const uint8_t *indices,
+                             const uint16_t *palette, int palette_len,
+                             uint8_t transparent_index);
 void lcd_flush(void);

@@ -19,8 +19,8 @@
 #define TAG "companion_cfg"
 #define NVS_NAMESPACE "agentpad"
 
-_Static_assert(COMPANION_PET_STORE_SIZE <= 56,
-               "pet blob must fit a three-entry BLOB_DATA span plus its index");
+_Static_assert(COMPANION_PET_STORE_SIZE <= 96,
+               "pet blob must stay compact in NVS");
 
 #ifndef CONFIG_PAD_DEFAULT_BRIGHTNESS
 #define CONFIG_PAD_DEFAULT_BRIGHTNESS 75
@@ -71,18 +71,28 @@ esp_err_t companion_config_validate(const companion_config_t *config)
     if (!text_valid(config->wifi_ssid, COMPANION_SSID_MAX, true) ||
         !text_valid(config->wifi_password, COMPANION_WIFI_PASS_MAX, true) ||
         !text_valid(config->admin_token, COMPANION_ADMIN_TOKEN_MAX, true) ||
+        !text_valid(config->pet_name, COMPANION_PET_NAME_MAX, true) ||
+        !text_valid(config->legacy_log, COMPANION_LEGACY_LOG_MAX, true) ||
         !companion_config_url_valid(config->ota_url)) return ESP_ERR_INVALID_ARG;
     if (config->brightness < 5 || config->brightness > 100) return ESP_ERR_INVALID_ARG;
     if (config->daily_goal < COMPANION_DAILY_GOAL_MIN ||
         config->daily_goal > COMPANION_DAILY_GOAL_MAX) return ESP_ERR_INVALID_ARG;
+    if (config->wake_hour > 22 || config->sleep_hour < 1 || config->sleep_hour > 24 ||
+        config->wake_hour >= config->sleep_hour) return ESP_ERR_INVALID_ARG;
+    if (config->accessory >= COMPANION_ACC_COUNT) return ESP_ERR_INVALID_ARG;
     return ESP_OK;
 }
 
 static void config_defaults(companion_config_t *config)
 {
     memset(config, 0, sizeof(*config));
+    strlcpy(config->pet_name, "Tangerine", sizeof(config->pet_name));
     config->brightness = (uint8_t)clamp_int(CONFIG_PAD_DEFAULT_BRIGHTNESS, 5, 100);
     config->daily_goal = (uint8_t)COMPANION_DAILY_GOAL_DEFAULT;
+    config->wake_hour = 8;
+    config->sleep_hour = 22;
+    config->accessory = COMPANION_ACC_AUTO;
+    config->generation = 1;
 }
 
 static esp_err_t read_string(nvs_handle_t nvs, const char *key, char *out,
@@ -148,6 +158,33 @@ static esp_err_t load_config(companion_config_t *config)
     if (err == ESP_OK) err = read_i32(nvs, "daily_goal", &daily_goal, defaults.daily_goal);
     if (err == ESP_OK)
         config->daily_goal = (uint8_t)companion_progress_sanitize_goal((uint32_t)daily_goal);
+    if (err == ESP_OK)
+        err = read_string(nvs, "pet_name", config->pet_name,
+                          sizeof(config->pet_name), defaults.pet_name);
+    if (err == ESP_OK)
+        err = read_string(nvs, "legacy_log", config->legacy_log,
+                          sizeof(config->legacy_log), defaults.legacy_log);
+    int wake_hour = defaults.wake_hour;
+    int sleep_hour = defaults.sleep_hour;
+    int accessory = defaults.accessory;
+    int generation = defaults.generation;
+    if (err == ESP_OK) err = read_i32(nvs, "wake_hr", &wake_hour, defaults.wake_hour);
+    if (err == ESP_OK) err = read_i32(nvs, "sleep_hr", &sleep_hour, defaults.sleep_hour);
+    if (err == ESP_OK) err = read_i32(nvs, "acc_mode", &accessory, defaults.accessory);
+    if (err == ESP_OK) err = read_i32(nvs, "legacy_gen", &generation, defaults.generation);
+    if (err == ESP_OK) {
+        if (wake_hour >= 0 && wake_hour <= 22 && sleep_hour >= 1 && sleep_hour <= 24 &&
+            wake_hour < sleep_hour) {
+            config->wake_hour = (uint8_t)wake_hour;
+            config->sleep_hour = (uint8_t)sleep_hour;
+        }
+        if (accessory >= 0 && accessory < COMPANION_ACC_COUNT) {
+            config->accessory = (uint8_t)accessory;
+        }
+        if (generation >= 1 && generation <= 99) {
+            config->generation = (uint8_t)generation;
+        }
+    }
     nvs_close(nvs);
     if (err != ESP_OK) return err;
 
@@ -178,6 +215,12 @@ static esp_err_t store_config(const companion_config_t *config)
     if (err == ESP_OK) err = write_string(nvs, "admin_token_v2", config->admin_token);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "brightness", config->brightness);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "daily_goal", config->daily_goal);
+    if (err == ESP_OK) err = write_string(nvs, "pet_name", config->pet_name);
+    if (err == ESP_OK) err = write_string(nvs, "legacy_log", config->legacy_log);
+    if (err == ESP_OK) err = nvs_set_i32(nvs, "wake_hr", config->wake_hour);
+    if (err == ESP_OK) err = nvs_set_i32(nvs, "sleep_hr", config->sleep_hour);
+    if (err == ESP_OK) err = nvs_set_i32(nvs, "acc_mode", config->accessory);
+    if (err == ESP_OK) err = nvs_set_i32(nvs, "legacy_gen", config->generation);
     if (err == ESP_OK) err = nvs_commit(nvs);
     nvs_close(nvs);
     return err;
@@ -294,6 +337,56 @@ esp_err_t companion_config_set_daily_goal(uint8_t daily_goal)
     return companion_config_set(&next);
 }
 
+esp_err_t companion_config_set_schedule(uint8_t wake_hour, uint8_t sleep_hour)
+{
+    if (wake_hour > 22 || sleep_hour < 1 || sleep_hour > 24 || wake_hour >= sleep_hour)
+        return ESP_ERR_INVALID_ARG;
+    companion_config_t next;
+    esp_err_t err = companion_config_get(&next);
+    if (err != ESP_OK) return err;
+    next.wake_hour = wake_hour;
+    next.sleep_hour = sleep_hour;
+    return companion_config_set(&next);
+}
+
+esp_err_t companion_config_set_accessory(uint8_t accessory)
+{
+    if (accessory >= COMPANION_ACC_COUNT) return ESP_ERR_INVALID_ARG;
+    companion_config_t next;
+    esp_err_t err = companion_config_get(&next);
+    if (err != ESP_OK) return err;
+    next.accessory = accessory;
+    return companion_config_set(&next);
+}
+
+esp_err_t companion_config_set_pet_name(const char *pet_name)
+{
+    if (!pet_name || !text_valid(pet_name, COMPANION_PET_NAME_MAX, true))
+        return ESP_ERR_INVALID_ARG;
+    companion_config_t next;
+    esp_err_t err = companion_config_get(&next);
+    if (err != ESP_OK) return err;
+    strlcpy(next.pet_name, pet_name[0] ? pet_name : "Tangerine", sizeof(next.pet_name));
+    return companion_config_set(&next);
+}
+
+esp_err_t companion_config_record_legacy(const char *summary_entry)
+{
+    if (!summary_entry || !summary_entry[0]) return ESP_ERR_INVALID_ARG;
+    companion_config_t next;
+    esp_err_t err = companion_config_get(&next);
+    if (err != ESP_OK) return err;
+    if (next.generation < 99) next.generation++;
+    char combined[COMPANION_LEGACY_LOG_MAX + 1];
+    strlcpy(combined, summary_entry, sizeof(combined));
+    if (next.legacy_log[0]) {
+        strlcat(combined, " | ", sizeof(combined));
+        strlcat(combined, next.legacy_log, sizeof(combined));
+    }
+    strlcpy(next.legacy_log, combined, sizeof(next.legacy_log));
+    return companion_config_set(&next);
+}
+
 bool companion_config_has_wifi(void)
 {
     companion_config_t config;
@@ -363,11 +456,11 @@ esp_err_t companion_store_load_timer(companion_timer_record_t *out)
     if (phase == 0) phase_total = (uint32_t)focus;
     else if (phase == 1) phase_total = (uint32_t)celebrate;
     else if (phase == 2) phase_total = (uint32_t)break_seconds;
-    else if (phase == 3) phase_total = 0;
-    bool remaining_ok = phase == 3
+    else if (phase == 3 || phase == 4) phase_total = 0;
+    bool remaining_ok = (phase == 3 || phase == 4)
                             ? remaining == 0
                             : (remaining > 0 && (uint32_t)remaining <= phase_total);
-    bool valid = (version == 1 || version == 2) && phase >= 0 && phase <= 3 && remaining_ok &&
+    bool valid = (version == 1 || version == 2) && phase >= 0 && phase <= 4 && remaining_ok &&
                  completed >= 0 && completed <= 1000000 &&
                  focus >= 5 && focus <= 86400 &&
                  break_seconds >= 5 && break_seconds <= 86400 &&
@@ -512,11 +605,20 @@ static size_t encode_pet(uint8_t *wire, const companion_pet_t *pet)
     wire_put_epoch(wire, &cursor, pet->dirty_since_epoch);
     wire_put_epoch(wire, &cursor, pet->overfeed_window_epoch);
     wire_put_u8(wire, &cursor, pet->overfeed_count);
+    /* Schema v3 tail (18 bytes): bond, counts, personality, quirk, last interaction. */
+    wire_put_u16(wire, &cursor, pet->bond);
+    wire_put_u16(wire, &cursor, pet->feed_count);
+    wire_put_u16(wire, &cursor, pet->care_count);
+    wire_put_u16(wire, &cursor, pet->night_focus_count);
+    wire_put_u8(wire, &cursor, pet->personality);
+    wire_put_u8(wire, &cursor, pet->daily_quirk);
+    wire_put_i32(wire, &cursor, pet->quirk_day);
+    wire_put_epoch(wire, &cursor, pet->last_interaction_epoch);
     /* stage and fractional carry are derived/recomputed; do not persist them. */
     return cursor;
 }
 
-static bool decode_pet(companion_pet_t *pet, const uint8_t *wire)
+static bool decode_pet(companion_pet_t *pet, const uint8_t *wire, uint8_t version)
 {
     companion_pet_reset(pet);
     size_t cursor = 0;
@@ -543,8 +645,19 @@ static bool decode_pet(companion_pet_t *pet, const uint8_t *wire)
               wire_get_epoch(wire, &cursor, &pet->dirty_since_epoch) &&
               wire_get_epoch(wire, &cursor, &pet->overfeed_window_epoch) &&
               wire_get_u8(wire, &cursor, &pet->overfeed_count);
-    if (!ok || cursor != COMPANION_PET_WIRE_SIZE || sick > 1 || age_days > 36500)
+    if (!ok || cursor != COMPANION_PET_V2_WIRE_SIZE || sick > 1 || age_days > 36500)
         return false;
+    if (version == COMPANION_PET_STORE_VERSION) {
+        ok = wire_get_u16(wire, &cursor, &pet->bond) &&
+             wire_get_u16(wire, &cursor, &pet->feed_count) &&
+             wire_get_u16(wire, &cursor, &pet->care_count) &&
+             wire_get_u16(wire, &cursor, &pet->night_focus_count) &&
+             wire_get_u8(wire, &cursor, &pet->personality) &&
+             wire_get_u8(wire, &cursor, &pet->daily_quirk) &&
+             wire_get_i32(wire, &cursor, &pet->quirk_day) &&
+             wire_get_epoch(wire, &cursor, &pet->last_interaction_epoch);
+        if (!ok || cursor != COMPANION_PET_WIRE_SIZE) return false;
+    }
     pet->age_days = age_days;
     pet->sick = sick == 1;
     companion_pet_sanitize(pet);
@@ -570,11 +683,14 @@ esp_err_t companion_store_load_pet(companion_pet_record_t *out)
     }
     nvs_close(nvs);
     if (err != ESP_OK) return err;
-    if (length != sizeof(wire) || wire[0] != COMPANION_PET_STORE_VERSION) return ESP_OK;
-    if (!decode_pet(&out->pet, wire + 1)) {
+    bool is_v3 = (length == COMPANION_PET_STORE_SIZE && wire[0] == COMPANION_PET_STORE_VERSION);
+    bool is_v2 = (length == COMPANION_PET_V2_STORE_SIZE && wire[0] == COMPANION_PET_V2_STORE_VERSION);
+    if (!is_v3 && !is_v2) return ESP_OK;
+    if (!decode_pet(&out->pet, wire + 1, wire[0])) {
         ESP_LOGW(TAG, "stored pet state invalid; using migration defaults");
         return ESP_OK;
     }
+    if (is_v2) ESP_LOGI(TAG, "migrated pet NVS record from schema v2 to v3");
     out->valid = true;
     return ESP_OK;
 }

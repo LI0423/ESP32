@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 #include "esp_event.h"
 #include "esp_log.h"
@@ -319,6 +320,14 @@ bool companion_network_is_connected(void)
 bool companion_network_time_valid(void)
 {
     return s_time_valid && (uint32_t)(now_ms() - s_last_sync_ms) < TIME_VALID_MS;
+}
+
+void companion_network_set_manual_time(int64_t epoch)
+{
+    struct timeval tv = {.tv_sec = (time_t)epoch, .tv_usec = 0};
+    settimeofday(&tv, NULL);
+    s_last_sync_ms = now_ms();
+    s_time_valid = true;
 }
 
 esp_err_t companion_network_apply_config(const companion_config_t *config)

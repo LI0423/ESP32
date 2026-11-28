@@ -46,7 +46,7 @@ deskpal_sprites.c is up to date
 - 每轮专注奖励、每 4 轮药品、年龄 + XP 阶段门槛
 - 48 小时离线补算上限与真实夜间消耗
 - 串口照护命令及非法参数
-- 14 张索引精灵与 2 枚 HUD 徽章（药丸、米饭碗）的数据/调色板访问和生成文件一致性
+- 15 张索引精灵（含睡觉表情）与 3 枚 HUD 徽章（药丸、米饭碗、Zzz）的数据/调色板访问和生成文件一致性
 
 ## 固件构建
 
@@ -88,7 +88,7 @@ free in app partition:            0x42540 (17.3%)
 
 - Grok 原始概念图：`assets/deskpal/pet-v2/grok-growth-stages.jpg`、`grok-action-sheet.jpg`
 - 处理后素材：8 张 128×128、P 模式、index 0 透明、最多 32 色的索引 PNG
-- 已加入 `tools/gen_deskpal_sprites.py`，生成 14 张精灵与 2 枚 HUD 徽章（药丸、米饭碗）的 C 数组
+- 已加入 `tools/gen_deskpal_sprites.py`，生成 15 张精灵（含睡觉表情）与 3 枚 HUD 徽章（药丸、米饭碗、Zzz）的 C 数组
 - 徽章由 `tools/gen_sick_pill_icon.py` 和 `tools/gen_hunger_icon.py` 按共享调色板生成，含 16/24/32px 版本与屏幕预览
 - 新素材约 128KB 索引数据，当前嵌入 app；OTA 槽剩余约 17.3%
 - 完整表情包或更多动画帧后续应迁移到 6MB `assets` 分区

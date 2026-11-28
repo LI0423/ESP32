@@ -37,9 +37,21 @@ static void test_timer_cycle(void)
 {
     companion_timer_t timer;
     companion_timer_reset(&timer);
+    assert(timer.phase == COMPANION_PHASE_COMPANION);
+    assert(timer.remaining_seconds == 0);
+    assert(timer.celebrate_seconds == 8);
+    assert(!timer.continuous_focus);
+
+    /* Companion mode does not auto-farm focus sessions. */
+    companion_timer_advance(&timer, 3600);
+    assert(timer.phase == COMPANION_PHASE_COMPANION);
+    assert(timer.completed_sessions == 0);
+
+    /* Single-round focus: FOCUS -> CELEBRATE -> BREAK -> COMPANION. */
+    companion_timer_start_focus(&timer);
     assert(timer.phase == COMPANION_PHASE_FOCUS);
     assert(timer.remaining_seconds == 1500);
-    assert(timer.celebrate_seconds == 8);
+    assert(!timer.continuous_focus);
 
     companion_timer_advance(&timer, 1499);
     assert(timer.phase == COMPANION_PHASE_FOCUS);
@@ -55,13 +67,23 @@ static void test_timer_cycle(void)
     assert(timer.remaining_seconds == 300);
 
     companion_timer_advance(&timer, 300);
-    assert(timer.phase == COMPANION_PHASE_FOCUS);
-    assert(timer.remaining_seconds == 1500);
+    assert(timer.phase == COMPANION_PHASE_COMPANION);
+    assert(timer.remaining_seconds == 0);
 
+    /* Continuous focus: BREAK loops into next FOCUS. */
     companion_timer_reset(&timer);
+    companion_timer_start_focus_mode(&timer, true);
+    assert(timer.continuous_focus);
     companion_timer_advance(&timer, 1500 + 8 + 300 + 10);
     assert(timer.phase == COMPANION_PHASE_FOCUS);
     assert(timer.remaining_seconds == 1490);
+    assert(timer.completed_sessions == 1);
+
+    /* Returning to companion clears continuous focus and stops countdown. */
+    companion_timer_enter_companion(&timer);
+    assert(timer.phase == COMPANION_PHASE_COMPANION);
+    assert(timer.remaining_seconds == 0);
+    assert(!timer.continuous_focus);
     assert(timer.completed_sessions == 1);
 
     companion_timer_restore(&timer, COMPANION_PHASE_BREAK, 12, 7);
@@ -70,9 +92,14 @@ static void test_timer_cycle(void)
     assert(timer.completed_sessions == 7);
     assert(companion_timer_phase_total(&timer) == 300);
 
+    companion_timer_restore(&timer, COMPANION_PHASE_COMPANION, 999, 3);
+    assert(timer.phase == COMPANION_PHASE_COMPANION);
+    assert(timer.remaining_seconds == 0);
+    assert(timer.completed_sessions == 3);
+
     companion_timer_restore(&timer, (companion_phase_t)99, UINT32_MAX, 0);
-    assert(timer.phase == COMPANION_PHASE_FOCUS);
-    assert(timer.remaining_seconds == 1500);
+    assert(timer.phase == COMPANION_PHASE_COMPANION);
+    assert(timer.remaining_seconds == 0);
 
     companion_timer_enter_standby(&timer);
     assert(timer.phase == COMPANION_PHASE_STANDBY);
@@ -438,10 +465,18 @@ static void test_hud_anchors_unchanged(void)
     assert(DESKPAL_STREAK_X == 10 && DESKPAL_STREAK_CY == 20);
     /* 8px glyph, cy 20 → top y 16. "999D" is 32px, so the reserved box ends at x 42. */
     assert(DESKPAL_FONT_W == 8 && DESKPAL_FONT_H == 8);
+    const char notice_chars[] = {'Z', 'V', 'X', 'I', 'G', '!', '+'};
+    for (size_t i = 0; i < sizeof(notice_chars); i++) {
+        const uint8_t *glyph = deskpal_font_glyph(notice_chars[i]);
+        bool blank = true;
+        for (int row = 0; row < DESKPAL_FONT_H; row++)
+            if (glyph[row]) blank = false;
+        assert(!blank);
+    }
     assert(DESKPAL_STREAK_CY - DESKPAL_FONT_H / 2 == 16);
     assert(DESKPAL_STREAK_X + 4 * DESKPAL_FONT_W == 42);
 
-    assert(DESKPAL_SPRITE_COUNT == 14);
+    assert(DESKPAL_SPRITE_COUNT == 45);
     for (int id = 0; id < DESKPAL_SPRITE_COUNT; id++) {
         assert(deskpal_sprite_data((deskpal_sprite_id_t)id) != NULL);
         assert(deskpal_sprite_palette((deskpal_sprite_id_t)id) != NULL);
@@ -450,6 +485,15 @@ static void test_hud_anchors_unchanged(void)
     assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
     assert(deskpal_sick_pill != NULL);
     assert(deskpal_hungry_rice != NULL);
+    assert(deskpal_sleep_zzz != NULL);
+    assert(deskpal_overfeed_warn != NULL);
+    assert(deskpal_dirty_soap != NULL);
+    assert(deskpal_lonely_heart != NULL);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_SLEEP) != NULL);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_DIRTY) != NULL);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_OVERFED) != NULL);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_BORED) != NULL);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_ENERGETIC) != NULL);
 }
 
 static void test_manual_focus_override_boundary(void)
@@ -475,7 +519,15 @@ static void test_serial_commands(void)
     companion_serial_parse("goal 4", &result);
     assert(result.command == COMPANION_SERIAL_CMD_GOAL && result.goal == 4);
     companion_serial_parse("focus", &result);
-    assert(result.command == COMPANION_SERIAL_CMD_FOCUS);
+    assert(result.command == COMPANION_SERIAL_CMD_FOCUS && !result.continuous);
+    companion_serial_parse("focus continuous", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_FOCUS && result.continuous);
+    companion_serial_parse("focus bad", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("companion", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_COMPANION);
+    companion_serial_parse("stop", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_COMPANION);
     companion_serial_parse("standby", &result);
     assert(result.command == COMPANION_SERIAL_CMD_STANDBY);
     companion_serial_parse("feed", &result);
@@ -486,6 +538,25 @@ static void test_serial_commands(void)
     assert(result.command == COMPANION_SERIAL_CMD_PLAY);
     companion_serial_parse("clean", &result);
     assert(result.command == COMPANION_SERIAL_CMD_CLEAN);
+    companion_serial_parse("time 1800000000", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_TIME && result.epoch == 1800000000LL);
+    companion_serial_parse("time 123", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("acc crown", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_ACC && result.accessory == 6);
+    companion_serial_parse("acc auto", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_ACC && result.accessory == 0);
+    companion_serial_parse("acc hat", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("schedule 9 23", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_SCHEDULE &&
+           result.wake_hour == 9 && result.sleep_hour == 23);
+    companion_serial_parse("schedule 22 8", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_schedule_set_hours(9, 23);
+    assert(!companion_is_work_hours_minute(8 * 60 + 59));
+    assert(companion_is_work_hours_minute(22 * 60 + 30));
+    companion_schedule_set_hours(8, 22);
     companion_serial_parse("token", &result);
     assert(result.command == COMPANION_SERIAL_CMD_TOKEN);
     companion_serial_parse("status", &result);

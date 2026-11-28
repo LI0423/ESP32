@@ -2,6 +2,23 @@
 
 #include <time.h>
 
+static int s_work_start_min = COMPANION_WORK_START_MIN;
+static int s_work_end_min = COMPANION_WORK_END_MIN;
+
+void companion_schedule_set_hours(uint8_t wake_hour, uint8_t sleep_hour)
+{
+    if (wake_hour <= 22 && sleep_hour >= 1 && sleep_hour <= 24 && wake_hour < sleep_hour) {
+        s_work_start_min = (int)wake_hour * 60;
+        s_work_end_min = (int)sleep_hour * 60;
+    }
+}
+
+void companion_schedule_get_hours(uint8_t *wake_hour, uint8_t *sleep_hour)
+{
+    if (wake_hour) *wake_hour = (uint8_t)(s_work_start_min / 60);
+    if (sleep_hour) *sleep_hour = (uint8_t)(s_work_end_min / 60);
+}
+
 bool companion_time_plausible(int64_t epoch)
 {
     return epoch > COMPANION_EPOCH_MIN;
@@ -9,8 +26,8 @@ bool companion_time_plausible(int64_t epoch)
 
 bool companion_is_work_hours_minute(int minute_of_day)
 {
-    return minute_of_day >= COMPANION_WORK_START_MIN &&
-           minute_of_day < COMPANION_WORK_END_MIN;
+    return minute_of_day >= s_work_start_min &&
+           minute_of_day < s_work_end_min;
 }
 
 int companion_local_minute_of_day(const struct tm *local)
@@ -86,11 +103,11 @@ int64_t companion_next_work_start_epoch(int64_t now_epoch, const struct tm *loca
 {
     if (!local || !companion_time_plausible(now_epoch)) return 0;
     struct tm boundary = *local;
-    boundary.tm_hour = 8;
-    boundary.tm_min = 0;
+    boundary.tm_hour = s_work_start_min / 60;
+    boundary.tm_min = s_work_start_min % 60;
     boundary.tm_sec = 0;
     boundary.tm_isdst = -1;
-    if (companion_local_minute_of_day(local) >= COMPANION_WORK_START_MIN)
+    if (companion_local_minute_of_day(local) >= s_work_start_min)
         boundary.tm_mday += 1;
     time_t target = mktime(&boundary);
     if (target < 0) return 0;

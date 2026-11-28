@@ -9,6 +9,7 @@
 #include "admin_cert.h"
 #include "companion_model.h"
 #include "companion_progress.h"
+#include "companion_schedule.h"
 #include "config_store.h"
 #include "esp_app_desc.h"
 #include "esp_err.h"
@@ -32,58 +33,97 @@ static httpd_handle_t s_server;
 static const char HTML_PAGE[] =
 "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-"<title>DeskPal Setup</title><style>"
-":root{color-scheme:dark;--bg:#0a1024;--panel:#131d38;--edge:#2a3f72;"
-"--text:#e8f4ff;--muted:#9fb1c9;--accent:#4de8ff;--ok:#5ef2b0;--warn:#ffc96b}"
+"<title>时光橘小屋 · DeskPal</title><style>"
+":root{color-scheme:dark;--bg:#0d1526;--panel:#152038;--edge:#2a3c63;"
+"--text:#ffecd6;--muted:#a8b8d0;--accent:#f5d07f;--tangerine:#ee873d;--ok:#5ef2b0;--rose:#f58a8a}"
 "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);"
-"font:15px system-ui,-apple-system,sans-serif}main{max-width:620px;margin:auto;padding:24px 16px 48px}"
-"h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 16px}"
-".sub{color:var(--muted);margin-bottom:20px}.card{background:var(--panel);"
-"border:1px solid var(--edge);border-radius:16px;padding:20px;margin:16px 0}"
-"label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}"
-"input{width:100%;background:#0c142b;color:var(--text);border:1px solid var(--edge);"
-"border-radius:10px;padding:11px;font:inherit}input[type=range]{padding:0}"
+"font:15px/1.5 system-ui,-apple-system,sans-serif}main{max-width:640px;margin:auto;padding:22px 16px 52px}"
+"h1{font-size:24px;margin:0 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}"
+"h2{font-size:17px;margin:0 0 14px;color:var(--accent)}"
+".sub{color:var(--muted);font-size:13px;margin:6px 0 12px}.card{background:var(--panel);"
+"border:1px solid var(--edge);border-radius:16px;padding:18px 20px;margin:14px 0}"
+".pill{font-size:12px;background:#26375c;color:var(--accent);border:1px solid var(--edge);"
+"border-radius:999px;padding:3px 10px;font-weight:600}"
+"label{display:block;color:var(--muted);font-size:13px;margin:11px 0 5px}"
+"input,select{width:100%;background:#0c1426;color:var(--text);border:1px solid var(--edge);"
+"border-radius:10px;padding:10px;font:inherit}input[type=range]{padding:0}"
 ".row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.check{display:flex;gap:8px;"
-"align-items:center;color:var(--muted);margin-top:12px}.check input{width:auto}"
-"button{border:0;border-radius:10px;padding:11px 16px;background:var(--accent);"
-"color:#07111f;font-weight:700;cursor:pointer;margin:4px 6px 4px 0}"
-"button.secondary{background:#263a63;color:var(--text)}pre{white-space:pre-wrap;"
-"word-break:break-word;background:#091022;border:1px solid var(--edge);border-radius:10px;"
-"padding:12px;max-height:260px;overflow:auto;font-size:12px}"
-"#message{min-height:24px;color:var(--warn)}</style></head><body><main>"
-"<h1>DeskPal <span class=\"pill\">SETUP</span></h1>"
-"<div class=\"sub\">首次连接 DeskPal-Setup（默认密码 deskpal1），打开 https://192.168.4.1（自签名证书，需手动信任）</div>"
-"<div class=\"card\"><h2>当前状态</h2><pre id=\"preview\">{}</pre></div>"
-"<div class=\"card\"><h2>网络与显示</h2>"
-"<label for=\"admin_token\">管理令牌（首次从串口日志获取）</label>"
+"align-items:center;color:var(--muted);margin-top:10px}.check input{width:auto}"
+"button{border:0;border-radius:10px;padding:10px 15px;background:var(--tangerine);"
+"color:#1b0f05;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}"
+"button.secondary{background:#24355a;color:var(--text)}"
+"pre{white-space:pre-wrap;word-break:break-word;background:#091020;border:1px solid var(--edge);"
+"border-radius:10px;padding:12px;max-height:260px;overflow:auto;font-size:12px;color:#b9c9e0}"
+"#message{min-height:22px;color:var(--accent);font-size:13px;margin-top:8px}"
+".tags{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}"
+".tag{background:#1c2b4d;border:1px solid var(--edge);border-radius:999px;padding:4px 10px;font-size:12px}"
+".bars{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px}"
+".bar-box{background:#0c1426;border:1px solid var(--edge);border-radius:10px;padding:8px 10px}"
+".bar-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px}"
+".track{height:7px;background:#1a2748;border-radius:999px;overflow:hidden}"
+".fill{height:100%;border-radius:999px;transition:width .25s}"
+".journal{background:#101a30;border-left:3px solid var(--accent);border-radius:8px;padding:12px 14px;margin:8px 0}"
+".journal p{margin:0 0 6px;font-size:14px}.journal .sig{text-align:right;color:var(--muted);font-size:12px;margin:0}"
+".slices{display:grid;grid-template-columns:1fr 1fr;gap:10px}"
+".slice{background:#0c1426;border:1px solid var(--edge);border-radius:12px;padding:10px 12px;opacity:.45}"
+".slice.on{opacity:1;border-color:#7d6838;background:#18233a}"
+".slice-t{font-weight:700;font-size:13px;color:var(--accent);margin-bottom:3px}"
+".slice-d{font-size:12px;color:var(--muted);line-height:1.4}"
+"details summary{cursor:pointer;color:var(--muted);font-size:13px;padding:4px 0}</style></head><body><main>"
+"<h1><span id=\"hero_name\">Tangerine</span> <span id=\"hero_stage\" class=\"pill\">嫩芽期</span> <span id=\"hero_phase\" class=\"pill\">陪伴中</span></h1>"
+"<div class=\"sub\" id=\"hero_sub\">桌面微光窗 · 守窗人的手账与调光旋钮</div>"
+"<div class=\"card\"><h2>时光手账</h2>"
+"<div id=\"journal_box\" class=\"journal\"><p>正在倾听窗边的声音…</p></div></div>"
+"<div class=\"card\"><h2>状态与照护</h2>"
+"<div id=\"pet_tags\" class=\"tags\"></div>"
+"<div id=\"pet_bars\" class=\"bars\"></div>"
+"<div id=\"pet_summary\" class=\"sub\">正在读取时光橘状态…</div>"
+"<div class=\"row\"><button id=\"feed_button\">喂食</button>"
+"<button id=\"play_button\">陪玩</button>"
+"<button id=\"clean_button\" class=\"secondary\">擦窗清洁</button>"
+"<button id=\"medicine_button\" class=\"secondary\">晚安糖</button></div>"
+"<div class=\"sub\">你的专注会凝成暖光露与小果粒；休息窗口喂食或陪玩会有额外惊喜。它永远不会离开你。</div></div>"
+"<div class=\"card\"><h2>专注与陪伴</h2>"
+"<label class=\"check\"><input id=\"continuous_focus\" type=\"checkbox\"> 连续专注（休息结束后自动续下一轮）</label>"
+"<div class=\"row\"><button id=\"focus_button\">开始专注</button>"
+"<button id=\"companion_button\" class=\"secondary\">返回陪伴</button>"
+"<button id=\"standby_button\" class=\"secondary\">今晚先安睡</button></div>"
+"<div class=\"sub\">平时静静处于陪伴模式；开始专注后默认单轮休息结束自动返回陪伴，今晚安睡会保持到下一个起床时间。</div></div>"
+"<div class=\"card\"><h2>窗边时光切片</h2>"
+"<div id=\"slices_grid\" class=\"slices\"></div>"
+"<div id=\"legacy_box\" style=\"margin-top:14px\"></div></div>"
+"<div class=\"card\"><h2>小屋设置与换装</h2>"
+"<label for=\"admin_token\">守窗令牌（首次从串口日志获取）</label>"
 "<input id=\"admin_token\" type=\"password\" maxlength=\"64\" autocomplete=\"off\">"
+"<label for=\"pet_name\">时光橘昵称</label>"
+"<input id=\"pet_name\" maxlength=\"16\" placeholder=\"Tangerine\" autocomplete=\"off\">"
+"<label for=\"accessory\">配饰换装</label>"
+"<select id=\"accessory\">"
+"<option value=\"0\">自动（随性格与成长）</option><option value=\"1\">不佩戴</option>"
+"<option value=\"2\">学霸圆眼镜</option><option value=\"3\">迷你厨师帽</option>"
+"<option value=\"4\">柔软睡帽</option><option value=\"5\">元气蝴蝶结</option>"
+"<option value=\"6\">金色小皇冠</option><option value=\"7\">酷炫墨镜</option></select>"
+"<div class=\"row\"><div style=\"flex:1\"><label for=\"wake_hour\">起床时间（0–22 点）</label>"
+"<input id=\"wake_hour\" type=\"number\" min=\"0\" max=\"22\" step=\"1\" value=\"8\"></div>"
+"<div style=\"flex:1\"><label for=\"sleep_hour\">安睡时间（1–24 点）</label>"
+"<input id=\"sleep_hour\" type=\"number\" min=\"1\" max=\"24\" step=\"1\" value=\"22\"></div></div>"
+"<label for=\"brightness\">窗光亮度 <span id=\"brightness_value\">75</span>%</label>"
+"<input id=\"brightness\" type=\"range\" min=\"5\" max=\"100\" value=\"75\">"
+"<label for=\"daily_goal\">今日专注目标（轮，1–99）</label>"
+"<input id=\"daily_goal\" type=\"number\" min=\"1\" max=\"99\" step=\"1\" value=\"4\">"
 "<label for=\"wifi_ssid\">Wi-Fi SSID</label><input id=\"wifi_ssid\" maxlength=\"32\" autocomplete=\"off\">"
 "<label for=\"wifi_password\">Wi-Fi 密码（留空保持已保存密码）</label>"
 "<input id=\"wifi_password\" type=\"password\" maxlength=\"64\" autocomplete=\"new-password\">"
 "<label class=\"check\"><input id=\"clear_wifi_password\" type=\"checkbox\"> 明确清除密码</label>"
-"<label for=\"brightness\">亮度 <span id=\"brightness_value\">75</span>%</label>"
-"<input id=\"brightness\" type=\"range\" min=\"5\" max=\"100\" value=\"75\">"
-"<label for=\"daily_goal\">今日目标（轮，1–99）</label>"
-"<input id=\"daily_goal\" type=\"number\" min=\"1\" max=\"99\" step=\"1\" value=\"4\">"
-"<label for=\"ota_url\">固件 URL</label><input id=\"ota_url\" maxlength=\"256\" "
-"placeholder=\"https://192.168.1.20/desktop_companion.bin\" autocomplete=\"off\"></div>"
-"<div class=\"card\"><h2>宠物照护</h2><div id=\"pet_summary\" class=\"sub\">正在读取宠物状态…</div>"
-"<div class=\"row\"><button id=\"feed_button\">喂食</button>"
-"<button id=\"medicine_button\" class=\"secondary\">用药</button>"
-"<button id=\"play_button\">陪玩</button>"
-"<button id=\"clean_button\" class=\"secondary\">清洁</button></div>"
-"<div class=\"sub\">食物和药品主要靠完成专注获得；喂食、陪玩和清洁有冷却时间。生病不会死亡。</div></div>"
-"<div class=\"card\"><h2>计时</h2><div class=\"row\">"
-"<button id=\"focus_button\">开始新一轮</button>"
-"<button id=\"standby_button\" class=\"secondary\">今晚先待命</button></div>"
-"<div class=\"sub\">开始新一轮会立即进入全新专注；夜间手动开始会保持活跃直到次日 08:00 或再次待命。"
-"今晚先待命会保持到下一个 08:00（跨午夜不解除）。</div></div>"
-"<div class=\"card\"><h2>操作</h2><div class=\"row\">"
-"<button id=\"save_button\">保存</button>"
+"<label for=\"ota_url\">固件更新地址</label><input id=\"ota_url\" maxlength=\"256\" "
+"placeholder=\"https://192.168.1.20/desktop_companion.bin\" autocomplete=\"off\">"
+"<div class=\"row\" style=\"margin-top:14px\">"
+"<button id=\"save_button\">保存设置</button>"
 "<button id=\"restart_button\" class=\"secondary\">重启</button>"
-"<button id=\"ota_button\">OTA 升级</button>"
-"<button id=\"ota_cancel_button\" class=\"secondary\">取消 OTA</button></div><div id=\"message\"></div></div>"
-"</main><script>const $=id=>document.getElementById(id);"
+"<button id=\"ota_button\" class=\"secondary\">OTA 更新</button>"
+"<button id=\"ota_cancel_button\" class=\"secondary\">取消更新</button></div><div id=\"message\"></div></div>"
+"<div class=\"card\"><details><summary>开发者调试信息 (JSON)</summary><pre id=\"preview\">{}</pre></details></div>"
+"</main><script>const $=id=>document.getElementById(id);let petName='Tangerine',genNum=1,legacyLog='';"
 "function adminHeaders(){const token=sessionStorage.getItem('deskpal_token')||'';"
 "const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;return headers}"
 "async function api(path,options={}){const headers={...adminHeaders(),...(options.headers||{})};"
@@ -91,10 +131,60 @@ static const char HTML_PAGE[] =
 "let data={};try{data=await r.json()}catch(e){}if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}"
 "async function loadConfig(){const c=await api('/api/config');$('wifi_ssid').value=c.wifi_ssid||'';"
 "$('brightness').value=c.brightness;$('brightness_value').textContent=c.brightness;"
-"$('daily_goal').value=c.daily_goal||4;"
-"$('ota_url').value=c.ota_url||''}"
+"$('daily_goal').value=c.daily_goal||4;petName=c.pet_name||'Tangerine';"
+"genNum=c.generation||1;legacyLog=c.legacy_log||'';"
+"$('pet_name').value=petName;$('hero_name').textContent=petName;"
+"$('wake_hour').value=c.wake_hour!=null?c.wake_hour:8;"
+"$('sleep_hour').value=c.sleep_hour!=null?c.sleep_hour:22;"
+"$('accessory').value=String(c.accessory||0);$('ota_url').value=c.ota_url||''}"
+"const PM={companion:'陪伴中',focus:'专注心流',break:'休息窗口',celebrate:'庆祝时刻',standby:'窗边安睡'};"
+"const ST={baby:'嫩芽期',child:'抽叶期',teen:'含苞期',adult:'盛放期'};"
+"const PER={growing:'成长中',scholar:'学霸橘',foodie:'干饭橘',cuddly:'粘人橘',night_owl:'夜猫橘'};"
+"const QRK={none:'安安静静的日常',lucky_snack:'捡到幸运果',playful_day:'今天特别想玩',cozy_day:'很乖很省粮',study_spark:'窗边灵感满满'};"
+"const HINT={scholar:'最近陪你专注了好多轮，我好像越来越喜欢安静翻书了。',foodie:'总能闻到你投喂的暖香，肚子里一直暖乎乎的。',cuddly:'你每次顺手逗我的时候，窗台都像亮起来一样。',night_owl:'最近总陪你在台灯下忙到很晚，我也开始喜欢夜晚的星星了。'};"
+"function bc(v){return v<30?'#f58a8a':v<60?'#f5d07f':'#5ef2b0'}"
+"function cdTxt(name,s){return s>0?`${name} (${Math.ceil(s/60)}m)`:name}"
+"function renderJournal(s){const p=s.pet;const lines=[];"
+"const hr=parseInt((s.local_time||'14:00').slice(0,2),10);"
+"if(hr>=6&&hr<=10)lines.push('早安！窗外刚透出浅青色的光，新的一天我们慢慢来。');"
+"else if(hr>=17&&hr<=19)lines.push('天边染成了和我一样的橘粉色，今天也辛苦啦。');"
+"else if(hr>=20||hr<=5)lines.push('夜深啦，台灯下的星星在眨眼，我陪着你，但也别太累哦。');"
+"else lines.push('午后的光落在窗台上暖洋洋的，我就在桌角安安静静陪着你。');"
+"if(p.sick)lines.push('今天有点没力气打了个小喷嚏，吃颗晚安糖或睡一觉就会好起来的。');"
+"else if(p.lonely)lines.push('在窗边发了半天呆，你忙完的时候记得回来看看我呀。');"
+"else if(p.energetic)lines.push('肚子暖暖的、心情亮亮的，现在陪你专注效率一定超棒！');"
+"if(p.stage==='teen'&&p.leading_trait&&HINT[p.leading_trait])lines.push(HINT[p.leading_trait]);"
+"if([7,30,100].includes(p.age_days))lines.push(`今天是我们一起守窗的第 ${p.age_days} 天，谢谢你一直留在这里。`);"
+"$('journal_box').innerHTML=lines.slice(0,3).map(t=>`<p>${t}</p>`).join('')+`<p class=sig>—— ${petName}</p>`}"
+"function renderSlices(s){const p=s.pet;const st=p.stage;const rk={baby:0,child:1,teen:2,adult:3}[st]||0;"
+"const streak=(s.timer&&s.timer.streak)||0;"
+"const list=["
+"['🌱 初遇嫩芽',true,'第一天滚进你的桌面小窗，请多指教。'],"
+"['🍃 抽叶微光',rk>=1,'吸收了最初的几束专注微光，我长出大叶子啦。'],"
+"['🌼 含苞待放',rk>=2,'叶子旁边鼓起了一个小秘密，好像快要开花了。'],"
+"['🌸 盛放橘花',rk>=3,'谢谢你一路陪我长大，这朵小白花是专门为你开的。'],"
+"['☀️ 晨露暖阳',p.focus_count>=5,'安静专注的 25 分钟，在窗边凝成了甜丝丝的暖光露。'],"
+"['🔥 七日星火',streak>=7,'连续七天都有微光准时亮起，窗台变得好暖和。'],"
+"['💝 心有灵犀',p.bond>=200,'不用说话，我好像也越来越懂你的节奏了。'],"
+"['🌟 流金满愿',p.bond>=1000||p.focus_count>=50,'和你一起度过的每一刻，都在发光。']];"
+"$('slices_grid').innerHTML=list.map(([t,on,d])=>`<div class=\"slice${on?' on':''}\"><div class=slice-t>${t}</div><div class=slice-d>${on?d:'等待那段时光到来…'}</div></div>`).join('');"
+"let lg='';if(p.golden)lg+=`<div class=journal><p>✨ 已进入「流金期 · 慢生活模式」！你可以让它一直留在桌角，也可以自愿留下一颗时光籽，把这份记忆收入家族纪念册并开启新一代嫩芽。</p><button id=legacy_btn>留下一颗时光籽（开启第 ${genNum+1} 代）</button></div>`;"
+"if(legacyLog)lg+=`<div class=sub>📖 家族时光纪念册（第 ${genNum} 代）：${legacyLog}</div>`;"
+"$('legacy_box').innerHTML=lg;"
+"if($('legacy_btn'))$('legacy_btn').onclick=async()=>{if(!confirm('确定把这一代录入家族时光纪念册，并用新嫩芽开启下一代陪伴吗？'))return;"
+"try{await api('/api/pet/legacy',{method:'POST',body:'{}'});$('message').textContent='时光籽已种下，新嫩芽滚进小窗啦';await loadConfig();await refresh()}catch(e){$('message').textContent=e.message}}}"
 "async function refresh(){try{const s=await api('/api/status');$('preview').textContent=JSON.stringify(s,null,2);"
-"if(s.pet){const p=s.pet;$('pet_summary').textContent=`${p.stage} · 年龄 ${p.age_days} 天 · 饱食 ${p.satiety} · 健康 ${p.health} · 心情 ${p.mood} · 清洁 ${p.hygiene} · 食物 ${p.food} · 药品 ${p.medicine} · XP ${p.xp}`}}"
+"if(s.pet){const p=s.pet;const ph=(s.timer&&s.timer.phase)||'companion';"
+"$('hero_stage').textContent=p.golden?'流金期':(ST[p.stage]||p.stage);$('hero_phase').textContent=PM[ph]||ph;"
+"$('hero_sub').textContent=`已相伴 ${p.age_days} 天 · 亲密共鸣 ${p.bond}/1000 · ${PER[p.personality]||p.personality}`;"
+"$('pet_tags').innerHTML=`<span class=tag>${QRK[p.quirk]||p.quirk}</span><span class=tag>累计专注 ${p.focus_count} 轮</span><span class=tag>连胜 ${(s.timer&&s.timer.streak)||0} 天</span>`;"
+"$('pet_bars').innerHTML=[['饱食',p.satiety],['健康',p.health],['心情',p.mood],['清洁',p.hygiene]].map(([k,v])=>`<div class=bar-box><div class=bar-top><span>${k}</span><span>${v}%</span></div><div class=track><div class=fill style=\"width:${v}%;background:${bc(v)}\"></div></div></div>`).join('');"
+"$('pet_summary').textContent=`暖光果粒 ${p.food} · 晚安糖 ${p.medicine} · 成长光露 ${p.xp} XP${p.energetic?' · 元气满满':''}${p.lonely?' · 趴窗想你了':''}`;"
+"$('feed_button').textContent=cdTxt('喂食',p.feed_cooldown_seconds);"
+"$('medicine_button').textContent=cdTxt('晚安糖',p.medicine_cooldown_seconds);"
+"$('play_button').textContent=cdTxt('陪玩',p.play_cooldown_seconds);"
+"$('clean_button').textContent=cdTxt('擦窗清洁',p.clean_cooldown_seconds);"
+"renderJournal(s);renderSlices(s)}}"
 "catch(e){$('preview').textContent=e.message}}"
 "$('brightness').oninput=()=>{$('brightness_value').textContent=$('brightness').value};"
 "$('admin_token').value=sessionStorage.getItem('deskpal_token')||'';"
@@ -102,27 +192,32 @@ static const char HTML_PAGE[] =
 "$('save_button').onclick=async()=>{try{await api('/api/config',{method:'POST',body:JSON.stringify({"
 "wifi_ssid:$('wifi_ssid').value,wifi_password:$('wifi_password').value,"
 "clear_wifi_password:$('clear_wifi_password').checked,brightness:Number($('brightness').value),"
-"daily_goal:Number($('daily_goal').value),"
-"ota_url:$('ota_url').value,reboot:false})});$('message').textContent='已保存';"
-"$('wifi_password').value='';await loadConfig();await refresh()}catch(e){$('message').textContent=e.message}};"
-"$('focus_button').onclick=async()=>{try{await api('/api/timer/focus',{method:'POST',body:'{}'});"
-"$('message').textContent='已开始新一轮专注';await refresh()}catch(e){$('message').textContent=e.message}};"
+"daily_goal:Number($('daily_goal').value),pet_name:$('pet_name').value,"
+"wake_hour:Number($('wake_hour').value),sleep_hour:Number($('sleep_hour').value),"
+"accessory:Number($('accessory').value),ota_url:$('ota_url').value,reboot:false})});"
+"$('message').textContent='小屋设置已保存';$('wifi_password').value='';await loadConfig();await refresh()}"
+"catch(e){$('message').textContent=e.message}};"
+"$('focus_button').onclick=async()=>{try{const continuous=$('continuous_focus').checked;"
+"await api('/api/timer/focus',{method:'POST',body:JSON.stringify({continuous})});"
+"$('message').textContent=continuous?'已开启连续专注，我陪着你':'已开启专注心流，我就在桌角陪你';await refresh()}catch(e){$('message').textContent=e.message}};"
+"$('companion_button').onclick=async()=>{try{await api('/api/timer/companion',{method:'POST',body:'{}'});"
+"$('message').textContent='回到窗边陪伴模式啦';await refresh()}catch(e){$('message').textContent=e.message}};"
 "$('standby_button').onclick=async()=>{try{await api('/api/timer/standby',{method:'POST',body:'{}'});"
-"$('message').textContent='已进入待命，直到下一个 08:00';await refresh()}catch(e){$('message').textContent=e.message}};"
+"$('message').textContent='晚安，明天窗光亮起时再见';await refresh()}catch(e){$('message').textContent=e.message}};"
 "async function petAction(name){try{const r=await api('/api/pet/'+name,{method:'POST',body:'{}'});"
-"$('message').textContent=r.result==='overfed'?'吃撑了，暂时不要再喂食':'照护完成：'+r.result;await refresh()}"
+"$('message').textContent=r.result==='overfed'?'肚肚已经圆滚滚啦，先歇一会儿吧':(r.result==='ok'?'它开心地晃了晃叶子':'现在还不需要哦 ('+r.result+')');await refresh()}"
 "catch(e){$('message').textContent=e.message}}"
 "$('feed_button').onclick=()=>petAction('feed');"
 "$('medicine_button').onclick=()=>petAction('medicine');"
 "$('play_button').onclick=()=>petAction('play');"
 "$('clean_button').onclick=()=>petAction('clean');"
 "$('restart_button').onclick=async()=>{try{await api('/api/restart',{method:'POST',body:'{}'});"
-"$('message').textContent='正在重启…'}catch(e){$('message').textContent=e.message}};"
-"$('ota_button').onclick=async()=>{try{const url=$('ota_url').value.trim();if(!url)throw new Error('请填写固件 URL');"
+"$('message').textContent='正在重启小屋…'}catch(e){$('message').textContent=e.message}};"
+"$('ota_button').onclick=async()=>{try{const url=$('ota_url').value.trim();if(!url)throw new Error('请填写固件更新地址');"
 "const r=await api('/api/ota',{method:'POST',body:JSON.stringify({url})});"
-"$('message').textContent=r.message||'OTA 已开始';await refresh()}catch(e){$('message').textContent=e.message}};"
+"$('message').textContent=r.message||'已开始更新';await refresh()}catch(e){$('message').textContent=e.message}};"
 "$('ota_cancel_button').onclick=async()=>{try{await api('/api/ota/cancel',{method:'POST',body:'{}'});"
-"$('message').textContent='已请求取消 OTA';await refresh()}catch(e){$('message').textContent=e.message}};"
+"$('message').textContent='已取消更新';await refresh()}catch(e){$('message').textContent=e.message}};"
 "loadConfig();refresh();setInterval(refresh,2000);</script></body></html>";
 
 static void security_headers(httpd_req_t *request)
@@ -339,6 +434,12 @@ static esp_err_t config_get_handler(httpd_req_t *request)
     cJSON_AddBoolToObject(root, "admin_token_set", config.admin_token[0] != '\0');
     cJSON_AddNumberToObject(root, "brightness", config.brightness);
     cJSON_AddNumberToObject(root, "daily_goal", config.daily_goal);
+    cJSON_AddStringToObject(root, "pet_name", config.pet_name);
+    cJSON_AddNumberToObject(root, "wake_hour", config.wake_hour);
+    cJSON_AddNumberToObject(root, "sleep_hour", config.sleep_hour);
+    cJSON_AddNumberToObject(root, "accessory", config.accessory);
+    cJSON_AddNumberToObject(root, "generation", config.generation);
+    cJSON_AddStringToObject(root, "legacy_log", config.legacy_log);
     return send_json(request, root);
 }
 
@@ -372,7 +473,21 @@ static cJSON *pet_json(const companion_pet_t *pet)
     if (!root) return NULL;
     cJSON_AddStringToObject(root, "stage",
         companion_pet_stage_name((companion_pet_stage_t)pet->stage));
+    cJSON_AddStringToObject(root, "personality",
+        companion_pet_personality_name((companion_pet_personality_t)pet->personality));
+    const char *leading = "scholar";
+    if (pet->night_focus_count >= 4u) leading = "night_owl";
+    else if (pet->feed_count > pet->focus_count && pet->feed_count >= pet->care_count) leading = "foodie";
+    else if (pet->care_count > pet->focus_count && pet->care_count > pet->feed_count) leading = "cuddly";
+    cJSON_AddStringToObject(root, "leading_trait", leading);
+    cJSON_AddStringToObject(root, "quirk",
+        companion_pet_quirk_name((companion_pet_quirk_t)pet->daily_quirk));
     cJSON_AddNumberToObject(root, "age_days", pet->age_days);
+    cJSON_AddNumberToObject(root, "bond", pet->bond);
+    cJSON_AddBoolToObject(root, "energetic", companion_pet_is_energetic(pet));
+    cJSON_AddBoolToObject(root, "golden", companion_pet_is_golden(pet));
+    cJSON_AddBoolToObject(root, "lonely",
+        companion_pet_is_lonely(pet, companion_network_time_valid(), (int64_t)time(NULL)));
     cJSON_AddNumberToObject(root, "satiety", pet->satiety);
     cJSON_AddNumberToObject(root, "health", pet->health);
     cJSON_AddNumberToObject(root, "mood", pet->mood);
@@ -446,6 +561,7 @@ static esp_err_t status_get_handler(httpd_req_t *request)
     cJSON_AddNumberToObject(timer, "daily_goal", state.daily_goal);
     cJSON_AddNumberToObject(timer, "streak", state.streak);
     cJSON_AddBoolToObject(timer, "standby", state.standby);
+    cJSON_AddBoolToObject(timer, "continuous_focus", state.continuous_focus);
     cJSON_AddBoolToObject(timer, "work_hours_override", state.work_hours_override);
     cJSON_AddStringToObject(ota_json, "state", ota_state_name(ota.state));
     cJSON_AddNumberToObject(ota_json, "state_code", ota.state);
@@ -479,6 +595,20 @@ static esp_err_t config_post_handler(httpd_req_t *request)
                                      (int)COMPANION_DAILY_GOAL_MAX, &daily_goal))
         valid = false;
     next.daily_goal = (uint8_t)daily_goal;
+    if (!copy_field_string(root, "pet_name", next.pet_name, sizeof(next.pet_name), false))
+        valid = false;
+    int wake_hour = next.wake_hour;
+    const cJSON *wake_item = cJSON_GetObjectItemCaseSensitive(root, "wake_hour");
+    if (wake_item && !json_int_range(wake_item, 0, 22, &wake_hour)) valid = false;
+    next.wake_hour = (uint8_t)wake_hour;
+    int sleep_hour = next.sleep_hour;
+    const cJSON *sleep_item = cJSON_GetObjectItemCaseSensitive(root, "sleep_hour");
+    if (sleep_item && !json_int_range(sleep_item, 1, 24, &sleep_hour)) valid = false;
+    next.sleep_hour = (uint8_t)sleep_hour;
+    int accessory = next.accessory;
+    const cJSON *acc_item = cJSON_GetObjectItemCaseSensitive(root, "accessory");
+    if (acc_item && !json_int_range(acc_item, 0, COMPANION_ACC_COUNT - 1, &accessory)) valid = false;
+    next.accessory = (uint8_t)accessory;
 
     const cJSON *password = cJSON_GetObjectItemCaseSensitive(root, "wifi_password");
     if (password && (!cJSON_IsString(password) || !password->valuestring)) valid = false;
@@ -500,7 +630,11 @@ static esp_err_t config_post_handler(httpd_req_t *request)
     }
     if (valid) valid = companion_config_validate(&next) == ESP_OK;
     esp_err_t result = valid ? companion_network_apply_config(&next) : ESP_ERR_INVALID_ARG;
-    if (result == ESP_OK) companion_model_set_daily_goal(next.daily_goal);
+    if (result == ESP_OK) {
+        companion_model_set_daily_goal(next.daily_goal);
+        companion_schedule_set_hours(next.wake_hour, next.sleep_hour);
+        companion_model_set_accessory(next.accessory);
+    }
     cJSON_Delete(root);
     if (result != ESP_OK) return send_error(request, result == ESP_ERR_INVALID_ARG ? 400 : 500,
                                             result == ESP_ERR_INVALID_ARG ? "invalid settings" : "failed to save settings");
@@ -564,16 +698,38 @@ static esp_err_t timer_focus_post_handler(httpd_req_t *request)
     if (preflight != ESP_OK) return preflight;
     esp_err_t auth = require_admin(request);
     if (auth != ESP_OK) return auth;
-    /* Body is optional; accept empty or {}. */
+    bool continuous = false;
+    /* Body is optional; accept empty, {}, or {"continuous": true|false}. */
+    if (request->content_len > 0) {
+        cJSON *root = read_json_body(request);
+        if (!root) return ESP_OK;
+        const cJSON *cont = cJSON_GetObjectItemCaseSensitive(root, "continuous");
+        if (cont && cJSON_IsBool(cont)) continuous = cJSON_IsTrue(cont);
+        cJSON_Delete(root);
+    }
+    companion_model_start_focus(continuous);
+    cJSON *response = cJSON_CreateObject();
+    cJSON_AddBoolToObject(response, "accepted", true);
+    cJSON_AddStringToObject(response, "phase", "focus");
+    cJSON_AddBoolToObject(response, "continuous", continuous);
+    return send_json(request, response);
+}
+
+static esp_err_t timer_companion_post_handler(httpd_req_t *request)
+{
+    esp_err_t preflight = reject_oversized_body(request);
+    if (preflight != ESP_OK) return preflight;
+    esp_err_t auth = require_admin(request);
+    if (auth != ESP_OK) return auth;
     if (request->content_len > 0) {
         cJSON *root = read_json_body(request);
         if (!root) return ESP_OK;
         cJSON_Delete(root);
     }
-    companion_model_start_fresh_focus();
+    companion_model_enter_companion();
     cJSON *response = cJSON_CreateObject();
     cJSON_AddBoolToObject(response, "accepted", true);
-    cJSON_AddStringToObject(response, "phase", "focus");
+    cJSON_AddStringToObject(response, "phase", "companion");
     return send_json(request, response);
 }
 
@@ -646,6 +802,40 @@ static esp_err_t pet_action_post_handler(httpd_req_t *request)
     return send_json(request, response);
 }
 
+static esp_err_t pet_legacy_post_handler(httpd_req_t *request)
+{
+    esp_err_t preflight = reject_oversized_body(request);
+    if (preflight != ESP_OK) return preflight;
+    esp_err_t auth = require_admin(request);
+    if (auth != ESP_OK) return auth;
+    if (request->content_len > 0) {
+        cJSON *root = read_json_body(request);
+        if (!root) return ESP_OK;
+        cJSON_Delete(root);
+    }
+    companion_state_t state;
+    companion_model_snapshot(&state);
+    if (!companion_pet_is_golden(&state.pet)) {
+        return send_error(request, 409, "pet has not reached golden stage yet");
+    }
+    companion_config_t cfg;
+    char entry[80];
+    if (companion_config_get(&cfg) == ESP_OK) {
+        snprintf(entry, sizeof(entry), "G%u %s(%s,%lud,%luF)",
+                 cfg.generation, cfg.pet_name[0] ? cfg.pet_name : "Tangerine",
+                 companion_pet_personality_name((companion_pet_personality_t)state.pet.personality),
+                 (unsigned long)state.pet.age_days,
+                 (unsigned long)state.pet.focus_count);
+        companion_config_record_legacy(entry);
+    }
+    if (!companion_model_start_legacy()) {
+        return send_error(request, 409, "legacy transition unavailable");
+    }
+    cJSON *response = cJSON_CreateObject();
+    cJSON_AddBoolToObject(response, "accepted", true);
+    return send_json(request, response);
+}
+
 void companion_provisioning_start(void)
 {
     if (s_server) return;
@@ -659,7 +849,7 @@ void companion_provisioning_start(void)
      * ERR_SOCKET_NOT_CONNECTED and which also blocks concurrent clients. */
     config.httpd.max_open_sockets = 3;
     config.httpd.lru_purge_enable = true;
-    config.httpd.max_uri_handlers = 15;
+    config.httpd.max_uri_handlers = 16;
     /* mbedtls PEM parsing requires the length to include the trailing NUL,
      * so pass the full array size. The generated header ends both arrays with
      * an explicit 0x00, and a plain string literal carries an implicit one. */
@@ -679,11 +869,13 @@ void companion_provisioning_start(void)
     httpd_uri_t ota_cancel = {.uri = "/api/ota/cancel", .method = HTTP_POST, .handler = ota_cancel_handler};
     httpd_uri_t restart = {.uri = "/api/restart", .method = HTTP_POST, .handler = restart_post_handler};
     httpd_uri_t focus = {.uri = "/api/timer/focus", .method = HTTP_POST, .handler = timer_focus_post_handler};
+    httpd_uri_t companion = {.uri = "/api/timer/companion", .method = HTTP_POST, .handler = timer_companion_post_handler};
     httpd_uri_t standby = {.uri = "/api/timer/standby", .method = HTTP_POST, .handler = timer_standby_post_handler};
     httpd_uri_t feed = {.uri = "/api/pet/feed", .method = HTTP_POST, .handler = pet_action_post_handler};
     httpd_uri_t medicine = {.uri = "/api/pet/medicine", .method = HTTP_POST, .handler = pet_action_post_handler};
     httpd_uri_t play = {.uri = "/api/pet/play", .method = HTTP_POST, .handler = pet_action_post_handler};
     httpd_uri_t clean = {.uri = "/api/pet/clean", .method = HTTP_POST, .handler = pet_action_post_handler};
+    httpd_uri_t legacy = {.uri = "/api/pet/legacy", .method = HTTP_POST, .handler = pet_legacy_post_handler};
     httpd_register_uri_handler(s_server, &root);
     httpd_register_uri_handler(s_server, &config_get);
     httpd_register_uri_handler(s_server, &config_post);
@@ -692,10 +884,12 @@ void companion_provisioning_start(void)
     httpd_register_uri_handler(s_server, &ota_cancel);
     httpd_register_uri_handler(s_server, &restart);
     httpd_register_uri_handler(s_server, &focus);
+    httpd_register_uri_handler(s_server, &companion);
     httpd_register_uri_handler(s_server, &standby);
     httpd_register_uri_handler(s_server, &feed);
     httpd_register_uri_handler(s_server, &medicine);
     httpd_register_uri_handler(s_server, &play);
     httpd_register_uri_handler(s_server, &clean);
+    httpd_register_uri_handler(s_server, &legacy);
     ESP_LOGI(TAG, "settings HTTPS server started");
 }

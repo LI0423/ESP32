@@ -1,0 +1,214 @@
+#include "ble_transport.h"
+
+#include <string.h>
+
+#include "companion_model.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "host/ble_gap.h"
+#include "host/ble_gatt.h"
+#include "host/ble_hs.h"
+#include "host/ble_uuid.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "os/os_mbuf.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+
+#define TAG "deskpal_ble"
+
+/* Custom 128-bit UUIDs. Only STATUS exists in this prototype. */
+static const ble_uuid128_t gatt_svc_uuid =
+    BLE_UUID128_INIT(0x44, 0x65, 0x73, 0x6b, 0x50, 0x61, 0x6c, 0x00,
+                     0x42, 0x4c, 0x45, 0x00, 0x53, 0x56, 0x43, 0x01);
+static const ble_uuid128_t status_chr_uuid =
+    BLE_UUID128_INIT(0x44, 0x65, 0x73, 0x6b, 0x50, 0x61, 0x6c, 0x00,
+                     0x42, 0x4c, 0x45, 0x00, 0x53, 0x54, 0x41, 0x54);
+
+/* Packed prototype status: version, phase, remaining (2B), satiety, health,
+ * mood, hygiene, food, medicine, stage, sick, online, time_valid, weather. */
+#define STATUS_LEN 16
+static int gap_event(struct ble_gap_event *event, void *arg);
+
+static uint16_t s_status_handle;
+static bool s_connected;
+static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+
+static void fill_status(uint8_t out[STATUS_LEN])
+{
+    companion_state_t state;
+    companion_model_snapshot(&state);
+    memset(out, 0, STATUS_LEN);
+    out[0] = 1; /* schema version */
+    out[1] = (uint8_t)state.phase;
+    out[2] = (uint8_t)(state.remaining_seconds & 0xff);
+    out[3] = (uint8_t)(state.remaining_seconds >> 8u);
+    out[4] = state.pet.satiety;
+    out[5] = state.pet.health;
+    out[6] = state.pet.mood;
+    out[7] = state.pet.hygiene;
+    out[8] = state.pet.food;
+    out[9] = state.pet.medicine;
+    out[10] = state.pet.stage;
+    out[11] = state.pet.sick ? 1u : 0u;
+    out[12] = state.online ? 1u : 0u;
+    out[13] = state.time_valid ? 1u : 0u;
+    out[14] = (uint8_t)state.weather;
+    out[15] = 0;
+}
+
+static int status_access(uint16_t conn_handle, uint16_t attr_handle,
+                         struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn_handle;
+    (void)attr_handle;
+    (void)arg;
+    uint8_t value[STATUS_LEN];
+
+    switch (ctxt->op) {
+    case BLE_GATT_ACCESS_OP_READ_CHR:
+        fill_status(value);
+        return os_mbuf_append(ctxt->om, value, sizeof(value));
+    default:
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+}
+
+static const struct ble_gatt_svc_def gatt_services[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &gatt_svc_uuid.u,
+        .characteristics = (struct ble_gatt_chr_def[]){
+            {
+                .uuid = &status_chr_uuid.u,
+                .access_cb = status_access,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &s_status_handle,
+            },
+            {0},
+        },
+    },
+    {0},
+};
+
+static void advertise(void)
+{
+    struct ble_gap_adv_params adv_params;
+    struct ble_hs_adv_fields fields;
+    uint8_t value[STATUS_LEN];
+    int rc;
+
+    memset(&fields, 0, sizeof(fields));
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.tx_pwr_lvl_is_present = 1;
+    fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
+    const char *name = ble_svc_gap_device_name();
+    fields.name = (uint8_t *)name;
+    fields.name_len = strlen(name);
+    fields.name_is_complete = 1;
+    rc = ble_gap_adv_set_fields(&fields);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "adv set fields failed: %d", rc);
+        return;
+    }
+
+    memset(&adv_params, 0, sizeof(adv_params));
+    adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
+    adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    rc = ble_gap_adv_start(0, NULL, BLE_HS_FOREVER,
+                          &adv_params, gap_event, NULL);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "advertising failed: %d", rc);
+        return;
+    }
+    ESP_LOGI(TAG, "advertising as DeskPal; STATUS handle=%u", (unsigned)s_status_handle);
+
+    /* One initial notification proves the notify path works. */
+    if (s_connected && s_status_handle != 0) {
+        fill_status(value);
+        struct os_mbuf *om = ble_hs_mbuf_from_flat(value, sizeof(value));
+        if (om) ble_gatts_notify_custom(s_conn_handle, s_status_handle, om);
+    }
+}
+
+static void on_sync(void)
+{
+    advertise();
+}
+
+static void on_reset(int reason)
+{
+    ESP_LOGW(TAG, "BLE reset, reason=%d", reason);
+}
+
+static int gap_event(struct ble_gap_event *event, void *arg)
+{
+    (void)arg;
+    switch (event->type) {
+    case BLE_GAP_EVENT_CONNECT:
+        s_connected = event->connect.status == 0;
+        s_conn_handle = s_connected ? event->connect.conn_handle : BLE_HS_CONN_HANDLE_NONE;
+        if (s_connected) {
+            uint16_t def_handle = 0;
+            int rc = ble_gatts_find_chr(&gatt_svc_uuid.u, &status_chr_uuid.u,
+                                        &def_handle, &s_status_handle);
+            ESP_LOGI(TAG, "STATUS handle=%u (rc=%d)", s_status_handle, rc);
+        }
+        ESP_LOGI(TAG, "BLE %s (handle=%u)", s_connected ? "connected" : "connect failed",
+                 (unsigned)event->connect.conn_handle);
+        if (!s_connected) advertise();
+        break;
+    case BLE_GAP_EVENT_DISCONNECT:
+        s_connected = false;
+        s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+        ESP_LOGI(TAG, "BLE disconnected, reason=%d", event->disconnect.reason);
+        advertise();
+        break;
+    case BLE_GAP_EVENT_SUBSCRIBE:
+        if (event->subscribe.attr_handle == s_status_handle &&
+            event->subscribe.cur_notify) {
+            uint8_t value[STATUS_LEN];
+            fill_status(value);
+            struct os_mbuf *om = ble_hs_mbuf_from_flat(value, sizeof(value));
+            if (om) ble_gatts_notify_custom(event->subscribe.conn_handle,
+                                      s_status_handle, om);
+        }
+        break;
+    default:
+        break;
+    }
+    return 0;
+}
+
+static void ble_host_task(void *arg)
+{
+    (void)arg;
+    nimble_port_run();
+    nimble_port_freertos_deinit();
+}
+
+void deskpal_ble_start(void)
+{
+    int rc = nimble_port_init();
+    if (rc != ESP_OK) {
+        ESP_LOGE(TAG, "nimble init failed: %d", rc);
+        return;
+    }
+    ble_hs_cfg.reset_cb = on_reset;
+    ble_hs_cfg.sync_cb = on_sync;
+    /* Register application GATT services before the host task starts. */
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    rc = ble_svc_gap_device_name_set("DeskPal");
+    if (rc != 0) ESP_LOGW(TAG, "set name failed: %d", rc);
+    rc = ble_gatts_count_cfg(gatt_services);
+    if (rc == 0) rc = ble_gatts_add_svcs(gatt_services);
+    ESP_LOGI(TAG, "GATT count/add rc=%d", rc);
+    nimble_port_freertos_init(ble_host_task);
+}
+
+bool deskpal_ble_connected(void)
+{
+    return s_connected;
+}

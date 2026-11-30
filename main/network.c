@@ -15,7 +15,6 @@
 #include "freertos/semphr.h"
 #include "companion_model.h"
 #include "lcd.h"
-#include "mdns.h"
 #include "provisioning.h"
 #include "sdkconfig.h"
 
@@ -270,7 +269,8 @@ void companion_network_init(void)
         err = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL);
     if (err != ESP_OK) return;
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    esp_wifi_set_ps(WIFI_PS_NONE);
+    /* Wi-Fi modem sleep is mandatory when Wi-Fi and BLE coexist. */
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
 
     s_web_started = false;
     s_web_start_at_ms = now_ms() + (s_config.wifi_ssid[0] ? 10000u : 0u);
@@ -282,13 +282,6 @@ void companion_network_init(void)
         s_web_started = true;
     }
     apply_brightness(s_config.brightness);
-    if (mdns_init() == ESP_OK) {
-        mdns_hostname_set("deskpal");
-        mdns_instance_name_set("Desktop Companion");
-        mdns_service_add(NULL, "_http", "_tcp", 443, NULL, 0);
-    } else {
-        ESP_LOGW(TAG, "mDNS init failed");
-    }
     ESP_LOGI(TAG, "network ready (%s)", s_config.wifi_ssid[0] ? "STA" : "setup AP");
 }
 

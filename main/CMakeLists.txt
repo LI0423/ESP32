@@ -10,6 +10,7 @@ idf_component_register(
     SRCS
         "app_main.c"
         "asset_store.c"
+        "ble_transport.c"
         "companion_model.c"
         "companion_pet.c"
         "companion_progress.c"
@@ -27,6 +28,7 @@ idf_component_register(
         "."
         "../assets/deskpal"
     REQUIRES
+        bt
         app_update
         driver
         esp_event
@@ -40,7 +42,6 @@ idf_component_register(
         esp_wifi
         json
         mbedtls
-        mdns
         nvs_flash
         spiffs
 )

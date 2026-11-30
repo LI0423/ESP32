@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "lcd.h"
 #include "network.h"
+#include "ble_transport.h"
 #include "ota.h"
 #include "sdkconfig.h"
 #include "weather.h"
@@ -432,6 +433,8 @@ void app_main(void)
         vTaskDelete(ui_handle);
         return;
     }
+    /* BLE controller must come up before Wi-Fi so the coex adapter is ready. */
+    deskpal_ble_start();
     companion_network_init();
     companion_weather_start();
 

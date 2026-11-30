@@ -20,6 +20,7 @@
 #include "network.h"
 #include "ota.h"
 #include "sdkconfig.h"
+#include "weather.h"
 
 #define TAG "deskpal"
 #define SERVICE_PERIOD_MS 50u
@@ -259,7 +260,7 @@ static void handle_serial_command(const char *line)
     case COMPANION_SERIAL_CMD_UNKNOWN:
         break;
     case COMPANION_SERIAL_CMD_INVALID:
-        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | status | token\n");
+        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | weather <auto|clear|cloudy|rain|snow> | status | token\n");
         break;
     case COMPANION_SERIAL_CMD_TOKEN: {
         companion_config_t current;
@@ -346,6 +347,21 @@ static void handle_serial_command(const char *line)
         publish_status();
         break;
     }
+    case COMPANION_SERIAL_CMD_WEATHER: {
+        static const char *const k_wname[5] = {"auto", "clear", "cloudy", "rain", "snow"};
+        companion_model_set_weather_override(result.weather_mode);
+        char ack[48];
+        snprintf(ack, sizeof(ack), "weather %s active\n", k_wname[result.weather_mode % 5u]);
+        print_serial_line(ack);
+        publish_status();
+        break;
+    }
+    case COMPANION_SERIAL_CMD_RESET_PET:
+        companion_model_reset_pet();
+        save_current_state();
+        print_serial_line("pet reset to baby\n");
+        publish_status();
+        break;
     }
 }
 
@@ -417,8 +433,9 @@ void app_main(void)
         return;
     }
     companion_network_init();
+    companion_weather_start();
 
-    printf("\n=== Desktop Companion v2 ===\n");
+    printf("\n=== Time-Tangerine v3 ===\n");
     printf("Living desktop pet with an auxiliary focus/break timer; no physical controls.\n\n");
     fflush(stdout);
 

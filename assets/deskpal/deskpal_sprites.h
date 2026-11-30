@@ -40,6 +40,9 @@ enum {
     DESKPAL_LONELY_X = DESKPAL_PILL_X,
     DESKPAL_LONELY_Y = DESKPAL_PILL_Y,
     DESKPAL_PALETTE_LEN = 32,
+    DESKPAL_STORY_PALETTE_LEN = 64,
+    DESKPAL_BG_W = 240,
+    DESKPAL_BG_H = 240,
     DESKPAL_TRANSPARENT_INDEX = 0,
 };
 
@@ -98,6 +101,10 @@ typedef enum {
     DESKPAL_SPRITE_ACC_SHADES,
     DESKPAL_SPRITE_DIRTY_2,
     DESKPAL_SPRITE_OVERFED_2,
+    DESKPAL_SPRITE_BABY_CURIOUS,
+    DESKPAL_SPRITE_BABY_HAPPY2,
+    DESKPAL_SPRITE_GAZE,
+    DESKPAL_SPRITE_ACC_UMBRELLA,
     DESKPAL_SPRITE_COUNT
 } deskpal_sprite_id_t;
 
@@ -108,8 +115,23 @@ typedef enum {
     DESKPAL_BADGE_OVERFEED_WARN,
     DESKPAL_BADGE_DIRTY_SOAP,
     DESKPAL_BADGE_LONELY_HEART,
+    DESKPAL_BADGE_SILL_BOWL,
+    DESKPAL_BADGE_SILL_BALL,
+    DESKPAL_BADGE_SILL_CANDY,
+    DESKPAL_BADGE_PROP_BOOKS,
+    DESKPAL_BADGE_PROP_TEACUP,
+    DESKPAL_BADGE_PROP_DAISY,
+    DESKPAL_BADGE_PROP_LANTERN,
     DESKPAL_BADGE_COUNT
 } deskpal_badge_id_t;
+
+typedef enum {
+    DESKPAL_BG_ID_BABY = 0,
+    DESKPAL_BG_ID_CHILD,
+    DESKPAL_BG_ID_TEEN,
+    DESKPAL_BG_ID_ADULT,
+    DESKPAL_BG_ID_COUNT
+} deskpal_bg_id_t;
 
 #ifdef __cplusplus
 extern "C" {
@@ -119,6 +141,7 @@ extern const uint16_t deskpal_palette[DESKPAL_PALETTE_LEN];
 /* Hungry/sick share their own 32-color palette so the warm timer-face colors
  * above stay byte-identical. Index 0 is transparent in both palettes. */
 extern const uint16_t deskpal_vitality_palette[DESKPAL_PALETTE_LEN];
+extern const uint16_t deskpal_story_palette[DESKPAL_STORY_PALETTE_LEN];
 extern const uint8_t deskpal_sprite_focus[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
 extern const uint8_t deskpal_sprite_break[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
 extern const uint8_t deskpal_sprite_complete[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
@@ -170,10 +193,24 @@ extern const uint8_t deskpal_sprite_acc_crown[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
 extern const uint8_t deskpal_sprite_acc_shades[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
 extern const uint8_t deskpal_sprite_dirty_2[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
 extern const uint8_t deskpal_sprite_overfed_2[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_baby_curious[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_baby_happy2[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_gaze[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_acc_umbrella[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sill_bowl[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_sill_ball[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_sill_candy[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_prop_books[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_prop_teacup[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_prop_daisy[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_prop_lantern[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
 const uint8_t *deskpal_sprite_data(deskpal_sprite_id_t id);
 const uint16_t *deskpal_sprite_palette(deskpal_sprite_id_t id);
+int deskpal_sprite_palette_len(deskpal_sprite_id_t id);
 const uint8_t *deskpal_badge_data(deskpal_badge_id_t id);
 const uint16_t *deskpal_badge_palette(void);
+const uint8_t *deskpal_bg_data(deskpal_bg_id_t id);
+const uint16_t *deskpal_bg_palette(deskpal_bg_id_t id);
 
 #ifdef __cplusplus
 }

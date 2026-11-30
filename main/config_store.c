@@ -164,6 +164,15 @@ static esp_err_t load_config(companion_config_t *config)
     if (err == ESP_OK)
         err = read_string(nvs, "legacy_log", config->legacy_log,
                           sizeof(config->legacy_log), defaults.legacy_log);
+    if (err == ESP_OK)
+        err = read_string(nvs, "w_city", config->weather_city,
+                          sizeof(config->weather_city), defaults.weather_city);
+    if (err == ESP_OK)
+        err = read_string(nvs, "w_lat", config->weather_lat,
+                          sizeof(config->weather_lat), defaults.weather_lat);
+    if (err == ESP_OK)
+        err = read_string(nvs, "w_lon", config->weather_lon,
+                          sizeof(config->weather_lon), defaults.weather_lon);
     int wake_hour = defaults.wake_hour;
     int sleep_hour = defaults.sleep_hour;
     int accessory = defaults.accessory;
@@ -217,6 +226,9 @@ static esp_err_t store_config(const companion_config_t *config)
     if (err == ESP_OK) err = nvs_set_i32(nvs, "daily_goal", config->daily_goal);
     if (err == ESP_OK) err = write_string(nvs, "pet_name", config->pet_name);
     if (err == ESP_OK) err = write_string(nvs, "legacy_log", config->legacy_log);
+    if (err == ESP_OK) err = write_string(nvs, "w_city", config->weather_city);
+    if (err == ESP_OK) err = write_string(nvs, "w_lat", config->weather_lat);
+    if (err == ESP_OK) err = write_string(nvs, "w_lon", config->weather_lon);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "wake_hr", config->wake_hour);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "sleep_hr", config->sleep_hour);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "acc_mode", config->accessory);
@@ -367,6 +379,38 @@ esp_err_t companion_config_set_pet_name(const char *pet_name)
     esp_err_t err = companion_config_get(&next);
     if (err != ESP_OK) return err;
     strlcpy(next.pet_name, pet_name[0] ? pet_name : "Tangerine", sizeof(next.pet_name));
+    return companion_config_set(&next);
+}
+
+static bool coord_valid(const char *s)
+{
+    if (!s || !s[0]) return true; /* empty disables weather */
+    size_t len = strlen(s);
+    if (len > COMPANION_WEATHER_COORD_MAX) return false;
+    bool has_digit = false;
+    bool has_dot = false;
+    for (size_t i = 0; i < len; i++) {
+        char c = s[i];
+        if (c == '-' && i == 0) continue;
+        if (c == '.' && !has_dot) { has_dot = true; continue; }
+        if (c >= '0' && c <= '9') { has_digit = true; continue; }
+        return false;
+    }
+    return has_digit;
+}
+
+esp_err_t companion_config_set_weather(const char *city, const char *lat, const char *lon)
+{
+    if (!city || !lat || !lon) return ESP_ERR_INVALID_ARG;
+    if (!text_valid(city, COMPANION_WEATHER_CITY_MAX, true)) return ESP_ERR_INVALID_ARG;
+    if (!coord_valid(lat) || !coord_valid(lon)) return ESP_ERR_INVALID_ARG;
+    if ((lat[0] == '\0') != (lon[0] == '\0')) return ESP_ERR_INVALID_ARG;
+    companion_config_t next;
+    esp_err_t err = companion_config_get(&next);
+    if (err != ESP_OK) return err;
+    strlcpy(next.weather_city, city, sizeof(next.weather_city));
+    strlcpy(next.weather_lat, lat, sizeof(next.weather_lat));
+    strlcpy(next.weather_lon, lon, sizeof(next.weather_lon));
     return companion_config_set(&next);
 }
 

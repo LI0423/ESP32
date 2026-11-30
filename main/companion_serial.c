@@ -64,6 +64,7 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
     out->accessory = 0;
     out->wake_hour = 8;
     out->sleep_hour = 22;
+    out->weather_mode = 0;
     if (!line) return;
 
     const char *p = skip_space(line);
@@ -125,6 +126,10 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
         out->command = no_args ? COMPANION_SERIAL_CMD_CLEAN : COMPANION_SERIAL_CMD_INVALID;
         return;
     }
+    if (word_is(word, word_length, "reset")) {
+        out->command = no_args ? COMPANION_SERIAL_CMD_RESET_PET : COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
     if (word_is(word, word_length, "time")) {
         int64_t epoch = 0;
         if (!parse_epoch(rest, &epoch)) {
@@ -181,6 +186,28 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
         out->command = COMPANION_SERIAL_CMD_SCHEDULE;
         out->wake_hour = (uint8_t)wake;
         out->sleep_hour = (uint8_t)sleep;
+        return;
+    }
+    if (word_is(word, word_length, "weather")) {
+        const char *arg = rest;
+        const char *arg_end = arg;
+        while (*arg_end && !is_space(*arg_end)) arg_end++;
+        size_t alen = (size_t)(arg_end - arg);
+        if (alen == 0 || *skip_space(arg_end) != '\0') {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        static const char *const k_weather[5] = {
+            "auto", "clear", "cloudy", "rain", "snow"
+        };
+        for (uint8_t i = 0; i < 5; i++) {
+            if (word_is(arg, alen, k_weather[i])) {
+                out->command = COMPANION_SERIAL_CMD_WEATHER;
+                out->weather_mode = i;
+                return;
+            }
+        }
+        out->command = COMPANION_SERIAL_CMD_INVALID;
         return;
     }
     if (word_is(word, word_length, "goal")) {

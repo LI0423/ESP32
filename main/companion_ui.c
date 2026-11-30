@@ -85,7 +85,9 @@ static void draw_pixel_text(int x, int y, const char *value, int scale, uint16_t
 {
     if (!value) return;
     int advance = DESKPAL_FONT_W * scale;
+    uint16_t shadow = lcd_rgb(28, 18, 10);
     for (int i = 0; value[i]; i++) {
+        draw_pixel_char(x + i * advance + 1, y + 1, value[i], scale, shadow);
         draw_pixel_char(x + i * advance, y, value[i], scale, color);
     }
 }
@@ -149,13 +151,6 @@ static uint16_t companion_shadow_color(const companion_state_t *state)
     return lcd_rgb(42, 78, 60);
 }
 
-static void draw_tiny_cloud(int x, int y, uint16_t col)
-{
-    lcd_fill_ellipse(x, y, 10, 4, col);
-    lcd_fill_ellipse(x - 6, y + 2, 6, 3, col);
-    lcd_fill_ellipse(x + 7, y + 2, 6, 3, col);
-}
-
 static int companion_month(const companion_state_t *state)
 {
     /* state->date is formatted like "Sun 11/29". Fallback to Autumn (11). */
@@ -210,48 +205,182 @@ static void draw_seasonal_particles(const companion_state_t *state, uint32_t tic
     }
 }
 
-/* Tiny low-saturation windowsill keepsake resting in the bottom-left corner once ADULT. */
+/* Tint a 64-color RGB565 background palette in real time for day-night atmosphere. */
+static void tint_bg_palette(const uint16_t *src, uint16_t *dst,
+                            int r_pct, int g_pct, int b_pct, int b_add)
+{
+    for (int i = 0; i < DESKPAL_STORY_PALETTE_LEN; i++) {
+        uint16_t c = src[i];
+        int r = ((c >> 11) & 0x1F) * 255 / 31;
+        int g = ((c >> 5)  & 0x3F) * 255 / 63;
+        int b = (c & 0x1F) * 255 / 31;
+        r = (r * r_pct) / 100;
+        g = (g * g_pct) / 100;
+        b = (b * b_pct) / 100 + b_add;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        dst[i] = lcd_rgb((uint8_t)r, (uint8_t)g, (uint8_t)b);
+    }
+}
+
+static void draw_storybook_background(const companion_state_t *state)
+{
+    if (!state) return;
+    if (state->phase == COMPANION_PHASE_FOCUS || state->phase == COMPANION_PHASE_CELEBRATE) {
+        lcd_clear(phase_background(state->phase));
+        return;
+    }
+    deskpal_bg_id_t bg_id = DESKPAL_BG_ID_BABY;
+    switch ((companion_pet_stage_t)state->pet.stage) {
+    case COMPANION_PET_STAGE_CHILD: bg_id = DESKPAL_BG_ID_CHILD; break;
+    case COMPANION_PET_STAGE_TEEN:  bg_id = DESKPAL_BG_ID_TEEN;  break;
+    case COMPANION_PET_STAGE_ADULT: bg_id = DESKPAL_BG_ID_ADULT; break;
+    default:                        bg_id = DESKPAL_BG_ID_BABY;  break;
+    }
+    const uint8_t *bg_px = deskpal_bg_data(bg_id);
+    const uint16_t *bg_pal = deskpal_bg_palette(bg_id);
+    if (!bg_px || !bg_pal) {
+        lcd_clear(companion_bg_color(state));
+        return;
+    }
+    uint16_t tinted[DESKPAL_STORY_PALETTE_LEN];
+    if (state->phase == COMPANION_PHASE_STANDBY) {
+        tint_bg_palette(bg_pal, tinted, 22, 28, 46, 6);
+    } else {
+        switch (companion_time_slot(state)) {
+        case TIME_SLOT_MORNING:   tint_bg_palette(bg_pal, tinted, 100, 104, 102, 0); break;
+        case TIME_SLOT_SUNSET:    tint_bg_palette(bg_pal, tinted, 106, 82, 68, 0);   break;
+        case TIME_SLOT_EVENING:   tint_bg_palette(bg_pal, tinted, 38, 45, 72, 14);   break;
+        default:                  memcpy(tinted, bg_pal, sizeof(tinted));            break;
+        }
+        /* Subtle ambient weather color grading (pure atmosphere, never affects stats). */
+        if (state->phase == COMPANION_PHASE_COMPANION) {
+            uint16_t wx_pal[DESKPAL_STORY_PALETTE_LEN];
+            if (state->weather == COMPANION_WEATHER_CLOUDY) {
+                tint_bg_palette(tinted, wx_pal, 92, 94, 97, 2);
+                memcpy(tinted, wx_pal, sizeof(tinted));
+            } else if (state->weather == COMPANION_WEATHER_RAIN) {
+                tint_bg_palette(tinted, wx_pal, 80, 88, 102, 8);
+                memcpy(tinted, wx_pal, sizeof(tinted));
+            } else if (state->weather == COMPANION_WEATHER_SNOW) {
+                tint_bg_palette(tinted, wx_pal, 94, 98, 108, 10);
+                memcpy(tinted, wx_pal, sizeof(tinted));
+            }
+        }
+    }
+    /* Transparent index 255 -> opaque 240x240 full-screen blit. */
+    lcd_blit_indexed(0, 0, DESKPAL_BG_W, DESKPAL_BG_H,
+                     bg_px, tinted, DESKPAL_STORY_PALETTE_LEN, 255);
+}
+
+/* Right-side windowsill/garden invitation item tracker (pure visual persistence). */
+typedef struct {
+    deskpal_badge_id_t item;
+    uint32_t expire_tick;
+    uint8_t last_action_sec;
+} sill_item_t;
+
+static sill_item_t s_sill;
+
+static void update_and_draw_sill_item(const companion_state_t *state, uint32_t tick10)
+{
+    if (!state || state->phase == COMPANION_PHASE_FOCUS ||
+        state->phase == COMPANION_PHASE_CELEBRATE ||
+        state->phase == COMPANION_PHASE_STANDBY) {
+        return;
+    }
+    /* Trigger right-side invitation item on CHILD+ care actions. */
+    if (state->pet.stage >= COMPANION_PET_STAGE_CHILD &&
+        state->pet_action_seconds > 0 &&
+        state->pet_action_result == COMPANION_PET_ACTION_OK &&
+        state->pet_action_seconds > s_sill.last_action_sec) {
+        if (state->pet_action == COMPANION_PET_ACTION_FEED) {
+            s_sill.item = DESKPAL_BADGE_SILL_BOWL;
+            s_sill.expire_tick = tick10 + 90u; /* 9s */
+        } else if (state->pet_action == COMPANION_PET_ACTION_PLAY) {
+            s_sill.item = DESKPAL_BADGE_SILL_BALL;
+            s_sill.expire_tick = tick10 + 160u; /* 16s */
+        } else if (state->pet_action == COMPANION_PET_ACTION_MEDICINE) {
+            s_sill.item = DESKPAL_BADGE_SILL_CANDY;
+            s_sill.expire_tick = tick10 + 70u; /* 7s */
+        }
+    }
+    s_sill.last_action_sec = state->pet_action_seconds;
+    if (s_sill.item >= DESKPAL_BADGE_SILL_BOWL &&
+        s_sill.item <= DESKPAL_BADGE_SILL_CANDY &&
+        (int32_t)(s_sill.expire_tick - tick10) > 0) {
+        const uint8_t *px = deskpal_badge_data(s_sill.item);
+        const uint16_t *pal = deskpal_badge_palette();
+        if (px && pal) {
+            lcd_blit_indexed(192, 142, DESKPAL_PILL_SIZE, DESKPAL_PILL_SIZE,
+                             px, pal, DESKPAL_PALETTE_LEN, DESKPAL_TRANSPARENT_INDEX);
+        }
+    }
+}
+
+/* Tiny 32x32 pixel-art windowsill keepsake resting in the bottom-left corner once ADULT. */
 static void draw_windowsill_prop(const companion_state_t *state, uint32_t tick10)
 {
+    (void)tick10;
     if (!state || state->phase != COMPANION_PHASE_COMPANION) return;
     if (state->pet.stage < COMPANION_PET_STAGE_ADULT ||
         state->pet.personality == COMPANION_PET_PERSONALITY_NONE) return;
-    uint16_t outline = lcd_rgb(49, 23, 5);
-    uint16_t cream   = lcd_rgb(236, 218, 192);
-    uint16_t gold    = lcd_rgb(218, 182, 108);
-    uint16_t warm    = lcd_rgb(176, 108, 66);
-    int x0 = 14, y0 = 152;
+    deskpal_badge_id_t bid = DESKPAL_BADGE_COUNT;
     switch ((companion_pet_personality_t)state->pet.personality) {
-    case COMPANION_PET_PERSONALITY_SCHOLAR:
-        /* Tiny stack of 2 pixel books */
-        lcd_fill_rect(x0, y0 + 8, 18, 6, outline);
-        lcd_fill_rect(x0 + 1, y0 + 9, 16, 4, warm);
-        lcd_fill_rect(x0 + 2, y0 + 3, 14, 5, outline);
-        lcd_fill_rect(x0 + 3, y0 + 4, 12, 3, cream);
-        break;
-    case COMPANION_PET_PERSONALITY_FOODIE:
-        /* Warm teacup with 2px gentle rising steam */
-        lcd_fill_rect(x0 + 2, y0 + 6, 12, 8, outline);
-        lcd_fill_rect(x0 + 3, y0 + 7, 10, 6, cream);
-        lcd_fill_rect(x0 + 14, y0 + 8, 3, 4, outline);
-        if ((tick10 / 4u) & 1u) lcd_fill_rect(x0 + 6, y0 + 2, 2, 3, cream);
-        else lcd_fill_rect(x0 + 8, y0 + 1, 2, 3, cream);
-        break;
-    case COMPANION_PET_PERSONALITY_CUDDLY:
-        /* Tiny daisy flower leaning gently inward */
-        lcd_fill_rect(x0 + 8, y0 + 7, 2, 7, outline);
-        lcd_fill_rect(x0 + 5, y0 + 3, 8, 6, cream);
-        lcd_fill_rect(x0 + 7, y0 + 5, 4, 2, gold);
-        break;
-    case COMPANION_PET_PERSONALITY_NIGHT_OWL:
-        /* Mini warm paper lantern glowing softly */
-        lcd_fill_rect(x0 + 6, y0 + 2, 6, 2, outline);
-        lcd_fill_rect(x0 + 4, y0 + 4, 10, 9, outline);
-        lcd_fill_rect(x0 + 5, y0 + 5, 8, 7, ((tick10 / 5u) & 1u) ? gold : cream);
-        lcd_fill_rect(x0 + 6, y0 + 13, 6, 2, outline);
-        break;
-    default:
-        break;
+    case COMPANION_PET_PERSONALITY_SCHOLAR:   bid = DESKPAL_BADGE_PROP_BOOKS;   break;
+    case COMPANION_PET_PERSONALITY_FOODIE:    bid = DESKPAL_BADGE_PROP_TEACUP;  break;
+    case COMPANION_PET_PERSONALITY_CUDDLY:    bid = DESKPAL_BADGE_PROP_DAISY;   break;
+    case COMPANION_PET_PERSONALITY_NIGHT_OWL: bid = DESKPAL_BADGE_PROP_LANTERN; break;
+    default: break;
+    }
+    if (bid == DESKPAL_BADGE_COUNT) return;
+    const uint8_t *px = deskpal_badge_data(bid);
+    const uint16_t *pal = deskpal_badge_palette();
+    if (px && pal) {
+        lcd_blit_indexed(14, 142, DESKPAL_PILL_SIZE, DESKPAL_PILL_SIZE,
+                         px, pal, DESKPAL_PALETTE_LEN, DESKPAL_TRANSPARENT_INDEX);
+    }
+}
+
+/* Subtle real-time weather particles (rain streaks / snow) in Companion Mode. */
+static void draw_weather_particles(const companion_state_t *state, uint32_t tick10)
+{
+    if (!state || state->phase != COMPANION_PHASE_COMPANION) return;
+    if (state->weather == COMPANION_WEATHER_RAIN) {
+        uint16_t drop = lcd_rgb(176, 206, 236);
+        uint16_t tip = lcd_rgb(220, 236, 250);
+        for (int i = 0; i < 14; i++) {
+            int y = 26 + (int)(((tick10 * 7u) + (uint32_t)i * 29u) % 150u);
+            int x = 14 + (int)(((uint32_t)i * 37u + 240u - ((tick10 * 2u) % 240u)) % 214u);
+            lcd_set_pixel(x, y, drop);
+            lcd_set_pixel(x - 1, y + 2, drop);
+            lcd_set_pixel(x - 1, y + 3, tip);
+            lcd_set_pixel(x - 2, y + 5, tip);
+        }
+        /* Gentle puddle ripples on outdoor grass/garden for CHILD+. */
+        if (state->pet.stage >= COMPANION_PET_STAGE_CHILD) {
+            static const int rx[3] = {42, 168, 204};
+            static const int ry[3] = {168, 172, 166};
+            uint16_t rip = lcd_rgb(184, 214, 240);
+            for (int i = 0; i < 3; i++) {
+                uint32_t ph = (tick10 + (uint32_t)i * 7u) % 14u;
+                if (ph < 4u) {
+                    int w = 4 + (int)ph * 2;
+                    lcd_fill_rect(rx[i] - w / 2, ry[i], w, 1, rip);
+                }
+            }
+        }
+    } else if (state->weather == COMPANION_WEATHER_SNOW) {
+        uint16_t flk1 = lcd_rgb(236, 244, 255);
+        uint16_t flk2 = lcd_rgb(206, 224, 246);
+        for (int i = 0; i < 10; i++) {
+            int y = 26 + (int)(((tick10 * 2u) + (uint32_t)i * 31u) % 150u);
+            int sway = (((tick10 / 4u + (uint32_t)i) & 3u) < 2u) ? 2 : -2;
+            int x = 16 + (int)(((uint32_t)i * 43u) % 208u) + sway;
+            int sz = (i & 1) ? 2 : 3;
+            lcd_fill_rect(x, y, sz, sz, (i & 1) ? flk2 : flk1);
+        }
     }
 }
 
@@ -292,29 +421,30 @@ static void draw_companion_atmosphere(const companion_state_t *state, uint32_t t
         uint16_t sky = companion_bg_color(state);
         lcd_fill_ellipse(196, 46, 7, 7, moon);
         lcd_fill_ellipse(199, 44, 6, 6, sky);
-        draw_seasonal_particles(state, tick10);
+        if (state->weather == COMPANION_WEATHER_RAIN || state->weather == COMPANION_WEATHER_SNOW) {
+            draw_weather_particles(state, tick10);
+        } else {
+            draw_seasonal_particles(state, tick10);
+        }
         draw_windowsill_prop(state, tick10);
+        update_and_draw_sill_item(state, tick10);
         return;
     }
 
-    /* Soft drifting clouds for morning, afternoon, and sunset. */
-    uint16_t cloud_col = (slot == TIME_SLOT_SUNSET)  ? lcd_rgb(142, 98, 82)
-                       : (slot == TIME_SLOT_MORNING) ? lcd_rgb(96, 152, 138)
-                                                     : lcd_rgb(86, 134, 110);
-    int c1x = (int)((tick10 / 6u) % 280u) - 20;
-    int c2x = (int)(((tick10 / 9u) + 140u) % 280u) - 20;
-    draw_tiny_cloud(c1x, 44, cloud_col);
-    draw_tiny_cloud(c2x, 66, cloud_col);
-
-    /* Subtle warm sunlit / sunset dust motes drifting gently upward. */
-    uint16_t mote = (slot == TIME_SLOT_SUNSET) ? lcd_rgb(232, 174, 110) : lcd_rgb(154, 198, 168);
-    static const int mx[3] = {32, 206, 46};
-    for (int i = 0; i < 3; i++) {
-        int my = 152 - (int)(((tick10 / 2u) + (uint32_t)i * 37u) % 90u);
-        lcd_fill_rect(mx[i], my, 2, 2, mote);
+    if (state->weather == COMPANION_WEATHER_RAIN || state->weather == COMPANION_WEATHER_SNOW) {
+        draw_weather_particles(state, tick10);
+    } else {
+        /* Subtle warm sunlit / sunset dust motes + seasonal particles. */
+        uint16_t mote = (slot == TIME_SLOT_SUNSET) ? lcd_rgb(232, 174, 110) : lcd_rgb(255, 240, 200);
+        static const int mx[3] = {32, 206, 46};
+        for (int i = 0; i < 3; i++) {
+            int my = 152 - (int)(((tick10 / 2u) + (uint32_t)i * 37u) % 90u);
+            lcd_fill_rect(mx[i], my, 2, 2, mote);
+        }
+        draw_seasonal_particles(state, tick10);
     }
-    draw_seasonal_particles(state, tick10);
     draw_windowsill_prop(state, tick10);
+    update_and_draw_sill_item(state, tick10);
 }
 
 typedef enum {
@@ -325,6 +455,8 @@ typedef enum {
     VIG_YAWN,
     VIG_PEEK_RIGHT,
     VIG_PERSONALITY,
+    VIG_WINDOW_GAZE,
+    VIG_BABY_CURIOUS,
 } idle_vignette_t;
 
 typedef struct {
@@ -336,14 +468,6 @@ typedef struct {
 } vignette_ctrl_t;
 
 static vignette_ctrl_t s_vig;
-
-static bool is_weekend_or_friday(const char *date_str)
-{
-    if (!date_str) return false;
-    return strncmp(date_str, "Fri", 3) == 0 ||
-           strncmp(date_str, "Sat", 3) == 0 ||
-           strncmp(date_str, "Sun", 3) == 0;
-}
 
 static bool can_run_vignette(const companion_state_t *state)
 {
@@ -421,6 +545,7 @@ static void draw_personality_prop(uint8_t personality, int cx, int top_y, uint32
 /* Advance autonomous idle vignettes and output offset/sprite overrides. */
 static void update_idle_vignette(const companion_state_t *state, uint32_t tick10,
                                  int *dx_out, int *dy_out,
+                                 int *zoom_pct_out,
                                  deskpal_sprite_id_t *id_inout,
                                  bool *extra_sparkles_out,
                                  bool *show_hearts_out,
@@ -428,6 +553,7 @@ static void update_idle_vignette(const companion_state_t *state, uint32_t tick10
                                  bool *show_personality_prop_out,
                                  uint32_t *vig_elapsed_out)
 {
+    *zoom_pct_out = 100;
     if (!can_run_vignette(state)) {
         s_vig.kind = VIG_NONE;
         s_vig.next_tick = tick10 + 120u; /* wait 12s after returning to calm idle */
@@ -435,32 +561,48 @@ static void update_idle_vignette(const companion_state_t *state, uint32_t tick10
     }
 
     if (s_vig.next_tick == 0u) {
-        s_vig.next_tick = tick10 + 60u; /* first vignette ~6s after boot so it feels alive quickly */
+        s_vig.next_tick = tick10 + 60u;
     }
 
+    uint8_t st = state->pet.stage;
     if (s_vig.kind == VIG_NONE) {
         if ((int32_t)(tick10 - s_vig.next_tick) >= 0) {
-            static const idle_vignette_t order_normal[6] = {
-                VIG_STROLL_LEFT, VIG_HAPPY_HOP, VIG_PERSONALITY, VIG_STROLL_RIGHT, VIG_YAWN, VIG_PEEK_RIGHT
-            };
-            static const idle_vignette_t order_weekend[6] = {
-                VIG_HAPPY_HOP, VIG_PERSONALITY, VIG_STROLL_LEFT, VIG_HAPPY_HOP, VIG_PEEK_RIGHT, VIG_YAWN
-            };
-            bool festive = is_weekend_or_friday(state->date) || state->pet.bond >= 200u;
-            const idle_vignette_t *table = festive ? order_weekend : order_normal;
-            s_vig.kind = table[s_vig.seq++ % 6u];
-            if (s_vig.kind == VIG_PERSONALITY &&
-                state->pet.personality == COMPANION_PET_PERSONALITY_NONE) {
-                s_vig.kind = VIG_HAPPY_HOP;
+            if (st == COMPANION_PET_STAGE_BABY) {
+                /* Potted sprout cannot roam: only curious glances & happy sprout wiggles! */
+                s_vig.kind = (s_vig.seq++ & 1u) ? VIG_BABY_CURIOUS : VIG_HAPPY_HOP;
+            } else {
+                time_slot_t slot = companion_time_slot(state);
+                static const idle_vignette_t ord_morn[6] = {
+                    VIG_YAWN, VIG_STROLL_LEFT, VIG_WINDOW_GAZE, VIG_HAPPY_HOP, VIG_STROLL_RIGHT, VIG_PERSONALITY
+                };
+                static const idle_vignette_t ord_aftn[6] = {
+                    VIG_STROLL_LEFT, VIG_PEEK_RIGHT, VIG_PERSONALITY, VIG_STROLL_RIGHT, VIG_WINDOW_GAZE, VIG_HAPPY_HOP
+                };
+                static const idle_vignette_t ord_eve[6] = {
+                    VIG_WINDOW_GAZE, VIG_YAWN, VIG_PERSONALITY, VIG_HAPPY_HOP, VIG_STROLL_LEFT, VIG_YAWN
+                };
+                const idle_vignette_t *table = (slot == TIME_SLOT_MORNING) ? ord_morn
+                                             : (slot == TIME_SLOT_AFTERNOON) ? ord_aftn : ord_eve;
+                s_vig.kind = table[s_vig.seq++ % 6u];
+                if (s_vig.kind == VIG_WINDOW_GAZE && st < COMPANION_PET_STAGE_TEEN) {
+                    s_vig.kind = VIG_PEEK_RIGHT;
+                }
+                if (s_vig.kind == VIG_PERSONALITY &&
+                    (st < COMPANION_PET_STAGE_ADULT ||
+                     state->pet.personality == COMPANION_PET_PERSONALITY_NONE)) {
+                    s_vig.kind = VIG_HAPPY_HOP;
+                }
             }
             s_vig.start_tick = tick10;
             switch (s_vig.kind) {
             case VIG_STROLL_LEFT:
-            case VIG_STROLL_RIGHT: s_vig.duration = 72u; break; /* 7.2s round trip */
-            case VIG_HAPPY_HOP:    s_vig.duration = 42u; break; /* 4.2s joyful hop + hearts */
-            case VIG_YAWN:         s_vig.duration = 48u; break; /* 4.8s sleepy yawn */
-            case VIG_PEEK_RIGHT:   s_vig.duration = 64u; break; /* 6.4s peek at screen edge */
-            case VIG_PERSONALITY:  s_vig.duration = 52u; break; /* 5.2s personality signature */
+            case VIG_STROLL_RIGHT: s_vig.duration = (st == COMPANION_PET_STAGE_CHILD) ? 56u : 72u; break;
+            case VIG_HAPPY_HOP:    s_vig.duration = 40u; break;
+            case VIG_YAWN:         s_vig.duration = 48u; break;
+            case VIG_PEEK_RIGHT:   s_vig.duration = 64u; break;
+            case VIG_PERSONALITY:  s_vig.duration = 52u; break;
+            case VIG_WINDOW_GAZE:  s_vig.duration = 56u; break;
+            case VIG_BABY_CURIOUS: s_vig.duration = 44u; break;
             default:               s_vig.duration = 40u; break;
             }
         }
@@ -470,30 +612,48 @@ static void update_idle_vignette(const companion_state_t *state, uint32_t tick10
     uint32_t el = tick10 - s_vig.start_tick;
     if (el >= s_vig.duration) {
         s_vig.kind = VIG_NONE;
-        /* Next vignette in 16..24s so desk glances often catch a new behavior. */
         s_vig.next_tick = tick10 + 160u + (s_vig.seq * 31u) % 80u;
         return;
     }
 
     *vig_elapsed_out = el;
     switch (s_vig.kind) {
+    case VIG_BABY_CURIOUS: {
+        *id_inout = DESKPAL_SPRITE_BABY_CURIOUS;
+        *dx_out = ((el / 8u) & 1u) ? 1 : -1;
+        break;
+    }
+    case VIG_WINDOW_GAZE: {
+        /* Smoothly step up close to the screen glass (100% -> 116%) and look at you! */
+        int z = 116;
+        if (el < 12u) z = 100 + (int)((el * 16u) / 12u);
+        else if (el >= 44u) z = 100 + (int)(((s_vig.duration - el) * 16u) / 12u);
+        *zoom_pct_out = z;
+        *dy_out = (z - 100) / 3;
+        *id_inout = ((el % 22u) < 2u) ? stage_sprite(st, true) : DESKPAL_SPRITE_GAZE;
+        if (el >= 14u && el < 42u && state->pet.bond >= 100u) *show_hearts_out = true;
+        break;
+    }
     case VIG_STROLL_LEFT:
     case VIG_STROLL_RIGHT: {
         int dir = (s_vig.kind == VIG_STROLL_LEFT) ? -1 : 1;
+        int max_d = (st == COMPANION_PET_STAGE_CHILD) ? 22 : 36;
+        uint32_t leg = (st == COMPANION_PET_STAGE_CHILD) ? 11u : 18u;
+        uint32_t pause_end = s_vig.duration - leg;
         int dist = 0;
         bool walking = false;
-        if (el < 18u) {
-            dist = (int)(el * 2u); /* walk out 0 -> 36px */
+        if (el < leg) {
+            dist = (int)(el * 2u);
             walking = true;
             *id_inout = (dir < 0) ? DESKPAL_SPRITE_WALK_LEFT : DESKPAL_SPRITE_WALK_RIGHT;
-        } else if (el < 54u) {
-            dist = 36; /* pause & face viewer blinking */
+        } else if (el < pause_end) {
+            dist = max_d;
         } else {
-            uint32_t back = s_vig.duration - el;
-            dist = (int)(back * 2u); /* walk back 36 -> 0px */
+            dist = (int)((s_vig.duration - el) * 2u);
             walking = true;
             *id_inout = (dir < 0) ? DESKPAL_SPRITE_WALK_RIGHT : DESKPAL_SPRITE_WALK_LEFT;
         }
+        if (dist > max_d) dist = max_d;
         *dx_out = dir * dist;
         if (walking) {
             static const int step_hop[4] = {0, -3, -4, -1};
@@ -502,11 +662,17 @@ static void update_idle_vignette(const companion_state_t *state, uint32_t tick10
         break;
     }
     case VIG_HAPPY_HOP: {
-        static const int joy_hop[8] = {0, -4, -6, -4, -1, 0, 0, 0};
-        *dy_out = joy_hop[el % 8u];
-        *id_inout = ((el / 4u) & 1u) ? DESKPAL_SPRITE_ENERGETIC_2 : DESKPAL_SPRITE_ENERGETIC;
-        *extra_sparkles_out = true;
-        *show_hearts_out = true;
+        if (st == COMPANION_PET_STAGE_BABY) {
+            *id_inout = DESKPAL_SPRITE_BABY_HAPPY2;
+            *dx_out = ((el / 4u) & 1u) ? 1 : -1;
+            *show_hearts_out = true;
+        } else {
+            static const int joy_hop[8] = {0, -4, -6, -4, -1, 0, 0, 0};
+            *dy_out = joy_hop[el % 8u];
+            *id_inout = ((el / 4u) & 1u) ? DESKPAL_SPRITE_ENERGETIC_2 : DESKPAL_SPRITE_ENERGETIC;
+            *extra_sparkles_out = true;
+            *show_hearts_out = true;
+        }
         break;
     }
     case VIG_YAWN: {
@@ -701,6 +867,8 @@ static bool is_stage_native_sprite(deskpal_sprite_id_t id)
     case DESKPAL_SPRITE_TEEN:
     case DESKPAL_SPRITE_ADULT:
     case DESKPAL_SPRITE_BABY_BLINK:
+    case DESKPAL_SPRITE_BABY_CURIOUS:
+    case DESKPAL_SPRITE_BABY_HAPPY2:
     case DESKPAL_SPRITE_CHILD_BLINK:
     case DESKPAL_SPRITE_TEEN_BLINK:
     case DESKPAL_SPRITE_ADULT_BLINK:
@@ -710,11 +878,76 @@ static bool is_stage_native_sprite(deskpal_sprite_id_t id)
     }
 }
 
+static bool is_baby_potted_sprite(deskpal_sprite_id_t id)
+{
+    return id == DESKPAL_SPRITE_BABY ||
+           id == DESKPAL_SPRITE_BABY_BLINK ||
+           id == DESKPAL_SPRITE_BABY_CURIOUS ||
+           id == DESKPAL_SPRITE_BABY_HAPPY2;
+}
+
+/*
+ * Draw BABY potted sprout in 3 layers so the terracotta pot stays rock-solid on
+ * the wooden desk while only the sprout + head gently bobs/wiggles in the soil:
+ *   1) Fixed pot back-rim (y=59..76, x<46 or x>82) + rich soil backing
+ *   2) Moving sprout & head (y<59, or y=59..76 inside x=46..82) at (sdx, sdy)
+ *   3) Fixed front soil & terracotta pot body (y>=77) occluding chin cleanly
+ */
+static void blit_baby_potted_sprite(int base_x, int base_y,
+                                    int sdx, int sdy,
+                                    const uint8_t *sprite,
+                                    const uint16_t *palette,
+                                    int pal_len)
+{
+    if (!sprite || !palette) return;
+    if (sdx < -2) sdx = -2;
+    if (sdx > 2)  sdx = 2;
+    if (sdy < -3) sdy = -3;
+    if (sdy > 1)  sdy = 1;
+
+    /* 1) Static pot back-rim + soil pocket backing behind the sprout chin. */
+    uint16_t soil = lcd_rgb(106, 50, 25);
+    lcd_fill_rect(base_x + 46, base_y + 73, 37, 5, soil);
+    for (int y = 59; y < 77; y++) {
+        const uint8_t *row = sprite + y * DESKPAL_CHAR_W;
+        for (int x = 0; x < DESKPAL_CHAR_W; x++) {
+            if (x >= 46 && x <= 82) continue;
+            uint8_t idx = row[x];
+            if (idx == DESKPAL_TRANSPARENT_INDEX || idx >= pal_len) continue;
+            lcd_set_pixel(base_x + x, base_y + y, palette[idx]);
+        }
+    }
+
+    /* 2) Moving sprout + face + emerald leaf inside the pot. */
+    for (int y = 0; y < 77; y++) {
+        const uint8_t *row = sprite + y * DESKPAL_CHAR_W;
+        int x_start = (y < 59) ? 0 : 46;
+        int x_end   = (y < 59) ? DESKPAL_CHAR_W - 1 : 82;
+        for (int x = x_start; x <= x_end; x++) {
+            uint8_t idx = row[x];
+            if (idx == DESKPAL_TRANSPARENT_INDEX || idx >= pal_len) continue;
+            lcd_set_pixel(base_x + x + sdx, base_y + y + sdy, palette[idx]);
+        }
+    }
+
+    /* 3) Static front soil & terracotta pot body (never moves!). */
+    for (int y = 77; y < DESKPAL_CHAR_H; y++) {
+        const uint8_t *row = sprite + y * DESKPAL_CHAR_W;
+        for (int x = 0; x < DESKPAL_CHAR_W; x++) {
+            uint8_t idx = row[x];
+            if (idx == DESKPAL_TRANSPARENT_INDEX || idx >= pal_len) continue;
+            lcd_set_pixel(base_x + x, base_y + y, palette[idx]);
+        }
+    }
+}
+
 /* Map blink / 2-frame loop variants to their base group so micro-loops don't retrigger squash. */
 static deskpal_sprite_id_t sprite_transition_group(deskpal_sprite_id_t id)
 {
     switch (id) {
     case DESKPAL_SPRITE_BABY_BLINK:        return DESKPAL_SPRITE_BABY;
+    case DESKPAL_SPRITE_BABY_CURIOUS:      return DESKPAL_SPRITE_BABY;
+    case DESKPAL_SPRITE_BABY_HAPPY2:       return DESKPAL_SPRITE_BABY;
     case DESKPAL_SPRITE_CHILD_BLINK:       return DESKPAL_SPRITE_CHILD;
     case DESKPAL_SPRITE_TEEN_BLINK:        return DESKPAL_SPRITE_TEEN;
     case DESKPAL_SPRITE_ADULT_BLINK:       return DESKPAL_SPRITE_ADULT;
@@ -871,7 +1104,29 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
     bool sleep_f2  = ((tick10 / 12u) & 1u) != 0u; /* ~1.2s gentle snore loop */
 
     deskpal_sprite_id_t id = phase_sprite(state->phase);
-    if (state->notice_seconds > 0 && state->notice == COMPANION_NOTICE_LEVEL_UP) {
+    bool is_baby = (state->pet.stage == COMPANION_PET_STAGE_BABY);
+    if (is_baby && state->phase != COMPANION_PHASE_FOCUS) {
+        /* Potted Baby Sprout always stays inside its terracotta pot! */
+        if (state->phase == COMPANION_PHASE_STANDBY) {
+            id = DESKPAL_SPRITE_BABY_BLINK;
+        } else if (state->pet_action_seconds > 0 &&
+                   state->pet_action_result == COMPANION_PET_ACTION_OK) {
+            id = (state->pet_action == COMPANION_PET_ACTION_CLEAN)
+                     ? DESKPAL_SPRITE_BABY_BLINK
+                     : (action_f2 ? DESKPAL_SPRITE_BABY_HAPPY2 : DESKPAL_SPRITE_BABY_CURIOUS);
+        } else if (state->notice_seconds > 0 &&
+                   (state->notice == COMPANION_NOTICE_BOND_UP ||
+                    state->notice == COMPANION_NOTICE_REUNION ||
+                    state->notice == COMPANION_NOTICE_GOAL_MET ||
+                    state->notice == COMPANION_NOTICE_CURED ||
+                    state->notice == COMPANION_NOTICE_FOCUS_BONUS)) {
+            id = action_f2 ? DESKPAL_SPRITE_BABY_HAPPY2 : DESKPAL_SPRITE_BABY;
+        } else if (state->lonely || state->vitality != COMPANION_VITALITY_FULL) {
+            id = mood_f2 ? DESKPAL_SPRITE_BABY_CURIOUS : DESKPAL_SPRITE_BABY;
+        } else {
+            id = blink ? DESKPAL_SPRITE_BABY_BLINK : DESKPAL_SPRITE_BABY;
+        }
+    } else if (state->notice_seconds > 0 && state->notice == COMPANION_NOTICE_LEVEL_UP) {
         id = stage_sprite(state->pet.stage, blink);
     } else if (state->pet_action_seconds > 0 &&
                state->pet_action_result == COMPANION_PET_ACTION_OVERFED) {
@@ -942,8 +1197,9 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
     bool show_hearts = false;
     bool show_yawn = false;
     bool show_personality_prop = false;
+    int vig_zoom = 100;
     uint32_t vig_elapsed = 0;
-    update_idle_vignette(state, tick10, &dx, &dy, &id,
+    update_idle_vignette(state, tick10, &dx, &dy, &vig_zoom, &id,
                          &extra_sparkles, &show_hearts, &show_yawn,
                          &show_personality_prop, &vig_elapsed);
 
@@ -952,11 +1208,12 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
     int squash_y = 100;
     id = step_sprite_transition(id, tick10, &squash_x, &squash_y);
 
-    /* Subtle bouncy jelly elasticity only on joyful vertical hops (not sideways stroll,
-     * so fine 2px facial pixels stay crisp while moving horizontally). */
+    /* Subtle bouncy jelly elasticity only on joyful vertical hops (not sideways stroll/gaze). */
     bool sideways_motion = (id == DESKPAL_SPRITE_WALK_LEFT ||
                             id == DESKPAL_SPRITE_WALK_RIGHT ||
-                            id == DESKPAL_SPRITE_PEEK);
+                            id == DESKPAL_SPRITE_PEEK ||
+                            id == DESKPAL_SPRITE_GAZE ||
+                            state->pet.stage == COMPANION_PET_STAGE_BABY);
     if (!sideways_motion) {
         if (dy <= -4) {
             squash_x = (squash_x * 97 + 50) / 100;
@@ -969,8 +1226,8 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
 
     int st_pct = stage_scale_pct(state->pet.stage);
     int base_scale = is_stage_native_sprite(id) ? 100 : st_pct;
-    int final_sx = (base_scale * squash_x + 50) / 100;
-    int final_sy = (base_scale * squash_y + 50) / 100;
+    int final_sx = (base_scale * squash_x * vig_zoom + 5000) / 10000;
+    int final_sy = (base_scale * squash_y * vig_zoom + 5000) / 10000;
 
     /* Dynamic ground shadow: scaled to growth stage, narrows on jump, widens on landing. */
     uint16_t shadow_col = companion_shadow_color(state);
@@ -979,15 +1236,18 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
     if (srx < 12) srx = 12;
     if (srx > 34) srx = 34;
     int sry = dy < -2 ? 3 : 4;
-    lcd_fill_ellipse(DESKPAL_CHAR_X + DESKPAL_CHAR_W / 2 + dx,
-                     DESKPAL_CHAR_Y + DESKPAL_CHAR_H - 3,
-                     srx, sry, shadow_col);
+    if (state->phase == COMPANION_PHASE_FOCUS || state->phase == COMPANION_PHASE_CELEBRATE) {
+        lcd_fill_ellipse(DESKPAL_CHAR_X + DESKPAL_CHAR_W / 2 + dx,
+                         DESKPAL_CHAR_Y + DESKPAL_CHAR_H - 3,
+                         srx, sry, shadow_col);
+    }
 
     const uint8_t *sprite = deskpal_sprite_data(id);
     const uint16_t *palette = deskpal_sprite_palette(id);
+    int pal_len = deskpal_sprite_palette_len(id);
     if (!sprite || !palette) return;
     int anchor_cx = DESKPAL_CHAR_X + DESKPAL_CHAR_W / 2 + dx;
-    int anchor_by = DESKPAL_CHAR_Y + DESKPAL_CHAR_H + dy;
+    int anchor_by = DESKPAL_CHAR_Y + DESKPAL_CHAR_H + dy + 3;
 
     /* Evolution ceremony: pulsing golden halo behind the pet! */
     if (state->notice_seconds > 0 && state->notice == COMPANION_NOTICE_LEVEL_UP) {
@@ -996,28 +1256,44 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
         lcd_draw_arc(anchor_cx, DESKPAL_CHAR_Y + 68 + dy, hr, 0, 359, halo);
     }
 
-    lcd_blit_indexed_scaled(anchor_cx, anchor_by,
-                            DESKPAL_CHAR_W, DESKPAL_CHAR_H,
-                            final_sx, final_sy,
-                            sprite, palette, DESKPAL_PALETTE_LEN,
-                            DESKPAL_TRANSPARENT_INDEX);
+    if (is_baby_potted_sprite(id)) {
+        blit_baby_potted_sprite(DESKPAL_CHAR_X, DESKPAL_CHAR_Y + 3,
+                                dx, dy, sprite, palette, pal_len);
+    } else {
+        lcd_blit_indexed_scaled(anchor_cx, anchor_by,
+                                DESKPAL_CHAR_W, DESKPAL_CHAR_H,
+                                final_sx, final_sy,
+                                sprite, palette, pal_len,
+                                DESKPAL_TRANSPARENT_INDEX);
+    }
 
-    /* Overlay wearable accessory scaled identically to current growth stage + squash,
-     * with subtle lean tracking during sideways stroll/peek! */
-    deskpal_sprite_id_t acc_id = resolve_accessory_sprite(state, id);
+    /* Rainy day lotus leaf umbrella for outdoor stages (CHILD+); BABY stays cozy indoors. */
+    bool rain_umbrella = (state->phase == COMPANION_PHASE_COMPANION &&
+                          state->weather == COMPANION_WEATHER_RAIN &&
+                          state->pet.stage >= COMPANION_PET_STAGE_CHILD &&
+                          id != DESKPAL_SPRITE_GAZE &&
+                          id != DESKPAL_SPRITE_SLEEP &&
+                          id != DESKPAL_SPRITE_SLEEP_2);
+    deskpal_sprite_id_t acc_id = DESKPAL_SPRITE_COUNT;
+    if (rain_umbrella) {
+        acc_id = DESKPAL_SPRITE_ACC_UMBRELLA;
+    } else if (state->pet.stage != COMPANION_PET_STAGE_BABY) {
+        acc_id = resolve_accessory_sprite(state, id);
+    }
     if (acc_id != DESKPAL_SPRITE_COUNT) {
         const uint8_t *acc_sprite = deskpal_sprite_data(acc_id);
         const uint16_t *acc_pal = deskpal_sprite_palette(acc_id);
+        int acc_pal_len = deskpal_sprite_palette_len(acc_id);
         if (acc_sprite && acc_pal) {
-            int acc_sx = (st_pct * squash_x + 50) / 100;
-            int acc_sy = (st_pct * squash_y + 50) / 100;
+            int acc_sx = (st_pct * squash_x * vig_zoom + 5000) / 10000;
+            int acc_sy = (st_pct * squash_y * vig_zoom + 5000) / 10000;
             int acc_lean = 0;
             if (id == DESKPAL_SPRITE_WALK_LEFT || id == DESKPAL_SPRITE_PEEK) acc_lean = -3;
             else if (id == DESKPAL_SPRITE_WALK_RIGHT) acc_lean = 3;
             lcd_blit_indexed_scaled(anchor_cx + acc_lean, anchor_by,
                                     DESKPAL_CHAR_W, DESKPAL_CHAR_H,
                                     acc_sx, acc_sy,
-                                    acc_sprite, acc_pal, DESKPAL_PALETTE_LEN,
+                                    acc_sprite, acc_pal, acc_pal_len,
                                     DESKPAL_TRANSPARENT_INDEX);
         }
     }
@@ -1225,19 +1501,24 @@ static void draw_personality_emblem(uint8_t personality)
 static const char *pet_action_label(const companion_state_t *state)
 {
     switch (state->pet_action_result) {
-    case COMPANION_PET_ACTION_OVERFED:     return "TOO MUCH";
-    case COMPANION_PET_ACTION_COOLDOWN:    return "COOLING";
-    case COMPANION_PET_ACTION_NO_FOOD:     return "NO FOOD";
-    case COMPANION_PET_ACTION_NO_MEDICINE: return "NO MEDS";
-    case COMPANION_PET_ACTION_NOT_SICK:    return "HEALTHY!";
-    case COMPANION_PET_ACTION_TOO_SICK:    return "TOO SICK";
+    case COMPANION_PET_ACTION_OVERFED:     return "FULL NOW";
+    case COMPANION_PET_ACTION_COOLDOWN:
+        if (state->pet_action == COMPANION_PET_ACTION_FEED)  return "FULL NOW";
+        if (state->pet_action == COMPANION_PET_ACTION_CLEAN) return "SO CLEAN";
+        return "RESTING";
+    case COMPANION_PET_ACTION_NO_FOOD:     return "NO FRUIT";
+    case COMPANION_PET_ACTION_NO_MEDICINE: return "NO CANDY";
+    case COMPANION_PET_ACTION_NOT_SICK:    return "FEEL GOOD";
+    case COMPANION_PET_ACTION_TOO_SICK:    return "NEEDS REST";
     default: break;
     }
     switch (state->pet_action) {
-    case COMPANION_PET_ACTION_FEED: return "YUM!";
-    case COMPANION_PET_ACTION_MEDICINE: return "MEDICINE";
-    case COMPANION_PET_ACTION_PLAY: return "PLAY!";
-    case COMPANION_PET_ACTION_CLEAN: return "CLEAN!";
+    case COMPANION_PET_ACTION_FEED:
+        return state->pet.stage == COMPANION_PET_STAGE_BABY ? "DEW DROP!" : "YUM!";
+    case COMPANION_PET_ACTION_MEDICINE: return "SOOTHED!";
+    case COMPANION_PET_ACTION_PLAY:
+        return state->pet.stage == COMPANION_PET_STAGE_BABY ? "WIGGLE!" : "PLAY!";
+    case COMPANION_PET_ACTION_CLEAN: return "SPARKLE!";
     default: return "";
     }
 }
@@ -1332,7 +1613,7 @@ void companion_ui_render(const companion_state_t *state)
     if (!state) return;
 
     uint32_t tick10 = (uint32_t)(esp_timer_get_time() / 100000LL);
-    lcd_clear(companion_bg_color(state));
+    draw_storybook_background(state);
     draw_companion_atmosphere(state, tick10);
     draw_character(state, tick10);
     draw_status_badge(state, tick10);

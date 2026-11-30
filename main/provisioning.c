@@ -23,6 +23,7 @@
 #include "esp_wifi.h"
 #include "network.h"
 #include "ota.h"
+#include "weather.h"
 
 #define TAG "companion_web"
 #define HTTP_BODY_MAX 2048
@@ -111,6 +112,20 @@ static const char HTML_PAGE[] =
 "<input id=\"brightness\" type=\"range\" min=\"5\" max=\"100\" value=\"75\">"
 "<label for=\"daily_goal\">今日专注目标（轮，1–99）</label>"
 "<input id=\"daily_goal\" type=\"number\" min=\"1\" max=\"99\" step=\"1\" value=\"4\">"
+"<label for=\"weather_preset\">窗外天气共时（坐标仅用于查询天气，不用于其他用途）</label>"
+"<select id=\"weather_preset\">"
+"<option value=\"\">关闭（默认晴空）</option>"
+"<option value=\"北京|39.9042|116.4074\">北京</option>"
+"<option value=\"上海|31.2304|121.4737\">上海</option>"
+"<option value=\"深圳|22.5431|114.0579\">深圳</option>"
+"<option value=\"广州|23.1291|113.2644\">广州</option>"
+"<option value=\"杭州|30.2741|120.1551\">杭州</option>"
+"<option value=\"成都|30.5728|104.0668\">成都</option>"
+"<option value=\"custom\">自定义经纬度</option></select>"
+"<div class=\"row\"><div style=\"flex:1\"><label for=\"weather_lat\">纬度 Lat</label>"
+"<input id=\"weather_lat\" maxlength=\"16\" placeholder=\"31.2304\" autocomplete=\"off\"></div>"
+"<div style=\"flex:1\"><label for=\"weather_lon\">经度 Lon</label>"
+"<input id=\"weather_lon\" maxlength=\"16\" placeholder=\"121.4737\" autocomplete=\"off\"></div></div>"
 "<label for=\"wifi_ssid\">Wi-Fi SSID</label><input id=\"wifi_ssid\" maxlength=\"32\" autocomplete=\"off\">"
 "<label for=\"wifi_password\">Wi-Fi 密码（留空保持已保存密码）</label>"
 "<input id=\"wifi_password\" type=\"password\" maxlength=\"64\" autocomplete=\"new-password\">"
@@ -136,7 +151,12 @@ static const char HTML_PAGE[] =
 "$('pet_name').value=petName;$('hero_name').textContent=petName;"
 "$('wake_hour').value=c.wake_hour!=null?c.wake_hour:8;"
 "$('sleep_hour').value=c.sleep_hour!=null?c.sleep_hour:22;"
-"$('accessory').value=String(c.accessory||0);$('ota_url').value=c.ota_url||''}"
+"$('accessory').value=String(c.accessory||0);$('ota_url').value=c.ota_url||'';"
+"$('weather_lat').value=c.weather_lat||'';$('weather_lon').value=c.weather_lon||'';"
+"const wp=$('weather_preset');let matched='';"
+"for(const o of wp.options){const p=o.value.split('|');if(p.length===3&&p[1]===c.weather_lat&&p[2]===c.weather_lon)matched=o.value;}"
+"wp.value=matched||(c.weather_lat?'custom':'')}"
+"const WX={clear:'☀️ 晴空',cloudy:'☁️ 多云',rain:'🌧️ 细雨',snow:'❄️ 飘雪'};"
 "const PM={companion:'陪伴中',focus:'专注心流',break:'休息窗口',celebrate:'庆祝时刻',standby:'窗边安睡'};"
 "const ST={baby:'嫩芽期',child:'抽叶期',teen:'含苞期',adult:'盛放期'};"
 "const PER={growing:'成长中',scholar:'学霸橘',foodie:'干饭橘',cuddly:'粘人橘',night_owl:'夜猫橘'};"
@@ -153,7 +173,11 @@ static const char HTML_PAGE[] =
 "if(p.sick)lines.push('今天有点没力气打了个小喷嚏，吃颗晚安糖或睡一觉就会好起来的。');"
 "else if(p.lonely)lines.push('在窗边发了半天呆，你忙完的时候记得回来看看我呀。');"
 "else if(p.energetic)lines.push('肚子暖暖的、心情亮亮的，现在陪你专注效率一定超棒！');"
-"if(p.stage==='teen'&&p.leading_trait&&HINT[p.leading_trait])lines.push(HINT[p.leading_trait]);"
+"if(p.stage==='baby')lines.push('我正乖乖待在暖陶花盆里，好奇地打量着你的书桌呢。');"
+"else if(p.stage==='child')lines.push('从花盆里滚出来以后，草坡上的微风吹起来好舒服呀！');"
+"else if(p.stage==='teen'&&p.leading_trait&&HINT[p.leading_trait])lines.push(HINT[p.leading_trait]);"
+"if(s.weather==='rain')lines.push(p.stage==='baby'?'窗外下起细雨啦，我在温暖的小花盆里听着雨声陪你。':'窗外下着细雨，我撑起小荷叶伞在草坡上陪你。');"
+"else if(s.weather==='snow')lines.push('窗外飘起了轻轻的雪花，书桌这边却暖洋洋的呢。');"
 "if([7,30,100].includes(p.age_days))lines.push(`今天是我们一起守窗的第 ${p.age_days} 天，谢谢你一直留在这里。`);"
 "$('journal_box').innerHTML=lines.slice(0,3).map(t=>`<p>${t}</p>`).join('')+`<p class=sig>—— ${petName}</p>`}"
 "function renderSlices(s){const p=s.pet;const st=p.stage;const rk={baby:0,child:1,teen:2,adult:3}[st]||0;"
@@ -177,16 +201,19 @@ static const char HTML_PAGE[] =
 "if(s.pet){const p=s.pet;const ph=(s.timer&&s.timer.phase)||'companion';"
 "$('hero_stage').textContent=p.golden?'流金期':(ST[p.stage]||p.stage);$('hero_phase').textContent=PM[ph]||ph;"
 "$('hero_sub').textContent=`已相伴 ${p.age_days} 天 · 亲密共鸣 ${p.bond}/1000 · ${PER[p.personality]||p.personality}`;"
-"$('pet_tags').innerHTML=`<span class=tag>${QRK[p.quirk]||p.quirk}</span><span class=tag>累计专注 ${p.focus_count} 轮</span><span class=tag>连胜 ${(s.timer&&s.timer.streak)||0} 天</span>`;"
+"const wxTag=s.weather_valid?`<span class=tag>${WX[s.weather]||s.weather}${s.weather_temp_c>-100?' · '+s.weather_temp_c+'°C':''}</span>`:'';"
+"$('pet_tags').innerHTML=`<span class=tag>${QRK[p.quirk]||p.quirk}</span><span class=tag>累计专注 ${p.focus_count} 轮</span><span class=tag>连胜 ${(s.timer&&s.timer.streak)||0} 天</span>${wxTag}`;"
 "$('pet_bars').innerHTML=[['饱食',p.satiety],['健康',p.health],['心情',p.mood],['清洁',p.hygiene]].map(([k,v])=>`<div class=bar-box><div class=bar-top><span>${k}</span><span>${v}%</span></div><div class=track><div class=fill style=\"width:${v}%;background:${bc(v)}\"></div></div></div>`).join('');"
 "$('pet_summary').textContent=`暖光果粒 ${p.food} · 晚安糖 ${p.medicine} · 成长光露 ${p.xp} XP${p.energetic?' · 元气满满':''}${p.lonely?' · 趴窗想你了':''}`;"
-"$('feed_button').textContent=cdTxt('喂食',p.feed_cooldown_seconds);"
-"$('medicine_button').textContent=cdTxt('晚安糖',p.medicine_cooldown_seconds);"
-"$('play_button').textContent=cdTxt('陪玩',p.play_cooldown_seconds);"
-"$('clean_button').textContent=cdTxt('擦窗清洁',p.clean_cooldown_seconds);"
+"const isB=p.stage==='baby';"
+"$('feed_button').textContent=cdTxt(isB?'滴暖光露':'放一颗果粒',p.feed_cooldown_seconds);"
+"$('medicine_button').textContent=cdTxt(isB?'放星光糖':'放晚安糖',p.medicine_cooldown_seconds);"
+"$('play_button').textContent=cdTxt(isB?'轻逗嫩芽':'放个小球',p.play_cooldown_seconds);"
+"$('clean_button').textContent=cdTxt(isB?'擦拭花盆':'擦亮草坡',p.clean_cooldown_seconds);"
 "renderJournal(s);renderSlices(s)}}"
 "catch(e){$('preview').textContent=e.message}}"
 "$('brightness').oninput=()=>{$('brightness_value').textContent=$('brightness').value};"
+"$('weather_preset').onchange=()=>{const v=$('weather_preset').value;if(!v){$('weather_lat').value='';$('weather_lon').value='';}else if(v!=='custom'){const p=v.split('|');$('weather_lat').value=p[1];$('weather_lon').value=p[2];}};"
 "$('admin_token').value=sessionStorage.getItem('deskpal_token')||'';"
 "$('admin_token').oninput=()=>sessionStorage.setItem('deskpal_token',$('admin_token').value.trim());"
 "$('save_button').onclick=async()=>{try{await api('/api/config',{method:'POST',body:JSON.stringify({"
@@ -194,7 +221,9 @@ static const char HTML_PAGE[] =
 "clear_wifi_password:$('clear_wifi_password').checked,brightness:Number($('brightness').value),"
 "daily_goal:Number($('daily_goal').value),pet_name:$('pet_name').value,"
 "wake_hour:Number($('wake_hour').value),sleep_hour:Number($('sleep_hour').value),"
-"accessory:Number($('accessory').value),ota_url:$('ota_url').value,reboot:false})});"
+"accessory:Number($('accessory').value),ota_url:$('ota_url').value,"
+"weather_city:($('weather_preset').value.includes('|')?$('weather_preset').value.split('|')[0]:''),"
+"weather_lat:$('weather_lat').value.trim(),weather_lon:$('weather_lon').value.trim(),reboot:false})});"
 "$('message').textContent='小屋设置已保存';$('wifi_password').value='';await loadConfig();await refresh()}"
 "catch(e){$('message').textContent=e.message}};"
 "$('focus_button').onclick=async()=>{try{const continuous=$('continuous_focus').checked;"
@@ -440,6 +469,9 @@ static esp_err_t config_get_handler(httpd_req_t *request)
     cJSON_AddNumberToObject(root, "accessory", config.accessory);
     cJSON_AddNumberToObject(root, "generation", config.generation);
     cJSON_AddStringToObject(root, "legacy_log", config.legacy_log);
+    cJSON_AddStringToObject(root, "weather_city", config.weather_city);
+    cJSON_AddStringToObject(root, "weather_lat", config.weather_lat);
+    cJSON_AddStringToObject(root, "weather_lon", config.weather_lon);
     return send_json(request, root);
 }
 
@@ -551,6 +583,10 @@ static esp_err_t status_get_handler(httpd_req_t *request)
     cJSON_AddBoolToObject(root, "time_valid", state.time_valid);
     cJSON_AddStringToObject(root, "local_time", state.clock);
     cJSON_AddStringToObject(root, "local_date", state.date);
+    static const char *const k_wx_names[4] = {"clear", "cloudy", "rain", "snow"};
+    cJSON_AddStringToObject(root, "weather", k_wx_names[(unsigned)state.weather % 4u]);
+    cJSON_AddNumberToObject(root, "weather_temp_c", state.weather_temp_c);
+    cJSON_AddBoolToObject(root, "weather_valid", state.weather_valid);
     cJSON_AddStringToObject(root, "firmware", app ? app->version : "unknown");
     cJSON_AddNumberToObject(root, "uptime_ms", (double)(esp_timer_get_time() / 1000));
     cJSON_AddNumberToObject(root, "free_heap", (double)esp_get_free_heap_size());
@@ -597,6 +633,12 @@ static esp_err_t config_post_handler(httpd_req_t *request)
     next.daily_goal = (uint8_t)daily_goal;
     if (!copy_field_string(root, "pet_name", next.pet_name, sizeof(next.pet_name), false))
         valid = false;
+    if (!copy_field_string(root, "weather_city", next.weather_city, sizeof(next.weather_city), false) ||
+        !copy_field_string(root, "weather_lat", next.weather_lat, sizeof(next.weather_lat), false) ||
+        !copy_field_string(root, "weather_lon", next.weather_lon, sizeof(next.weather_lon), false))
+        valid = false;
+    if ((next.weather_lat[0] == '\0') != (next.weather_lon[0] == '\0'))
+        valid = false;
     int wake_hour = next.wake_hour;
     const cJSON *wake_item = cJSON_GetObjectItemCaseSensitive(root, "wake_hour");
     if (wake_item && !json_int_range(wake_item, 0, 22, &wake_hour)) valid = false;
@@ -634,6 +676,7 @@ static esp_err_t config_post_handler(httpd_req_t *request)
         companion_model_set_daily_goal(next.daily_goal);
         companion_schedule_set_hours(next.wake_hour, next.sleep_hour);
         companion_model_set_accessory(next.accessory);
+        companion_weather_trigger_refresh();
     }
     cJSON_Delete(root);
     if (result != ESP_OK) return send_error(request, result == ESP_ERR_INVALID_ARG ? 400 : 500,

@@ -23,6 +23,13 @@ typedef enum {
     COMPANION_NOTICE_LEVEL_UP,        /* EVOLVED! */
 } companion_notice_t;
 
+typedef enum {
+    COMPANION_WEATHER_CLEAR = 0,
+    COMPANION_WEATHER_CLOUDY,
+    COMPANION_WEATHER_RAIN,
+    COMPANION_WEATHER_SNOW,
+} companion_weather_t;
+
 typedef struct {
     companion_phase_t phase;
     uint32_t remaining_seconds;
@@ -48,6 +55,10 @@ typedef struct {
     companion_notice_t notice;
     uint8_t notice_seconds;
     uint8_t accessory; /* 0=auto, 1=none, 2=glasses, 3=chef, 4=nightcap, 5=bow, 6=crown, 7=shades */
+    companion_weather_t weather; /* effective weather (override wins over live feed) */
+    int8_t weather_temp_c;       /* -128 when unknown */
+    bool weather_valid;          /* true when live weather is fresh or override active */
+    uint8_t weather_override;    /* 0=auto, 1=clear, 2=cloudy, 3=rain, 4=snow */
     char clock[9];
     char date[16];
 } companion_state_t;
@@ -82,6 +93,9 @@ void companion_model_load_pet(const companion_pet_t *pet);
 companion_pet_action_result_t companion_model_pet_action(companion_pet_action_t action);
 void companion_model_set_daily_goal(uint32_t daily_goal);
 void companion_model_set_accessory(uint8_t accessory);
+void companion_model_set_weather(companion_weather_t weather, int8_t temp_c, bool valid);
+void companion_model_set_weather_override(uint8_t mode);
+void companion_model_reset_pet(void);
 bool companion_model_start_legacy(void);
 void companion_model_start_focus(bool continuous);
 void companion_model_start_fresh_focus(void);

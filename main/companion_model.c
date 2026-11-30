@@ -25,6 +25,10 @@ static bool s_persist_request;
 static uint8_t s_last_brightness = 255;
 static uint8_t s_configured_brightness = 75;
 static uint8_t s_accessory = 0;
+static companion_weather_t s_live_weather = COMPANION_WEATHER_CLEAR;
+static int8_t s_live_temp_c = -128;
+static bool s_live_weather_valid = false;
+static uint8_t s_weather_override = 0;
 
 static bool local_now(struct tm *out, int64_t *epoch_out)
 {
@@ -67,6 +71,15 @@ static void sync_state_locked(void)
     s_state.notice = s_notice;
     s_state.notice_seconds = s_notice_seconds;
     s_state.accessory = s_accessory;
+    s_state.weather_override = s_weather_override;
+    if (s_weather_override >= 1u && s_weather_override <= 4u) {
+        s_state.weather = (companion_weather_t)(s_weather_override - 1u);
+        s_state.weather_valid = true;
+    } else {
+        s_state.weather = s_live_weather_valid ? s_live_weather : COMPANION_WEATHER_CLEAR;
+        s_state.weather_valid = s_live_weather_valid;
+    }
+    s_state.weather_temp_c = s_live_temp_c;
 }
 
 /* Higher-priority notices replace lower ones; the same notice refreshes time. */
@@ -670,6 +683,50 @@ void companion_model_set_accessory(uint8_t accessory)
     s_accessory = accessory;
     s_state.accessory = accessory;
     xSemaphoreGive(s_lock);
+}
+
+void companion_model_set_weather(companion_weather_t weather, int8_t temp_c, bool valid)
+{
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_live_weather = weather;
+    s_live_temp_c = temp_c;
+    s_live_weather_valid = valid;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+}
+
+void companion_model_set_weather_override(uint8_t mode)
+{
+    if (!s_lock) return;
+    if (mode > 4u) mode = 0u;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_weather_override = mode;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+}
+
+void companion_model_reset_pet(void)
+{
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    companion_pet_reset(&s_pet);
+    struct tm local = {0};
+    int64_t now = 0;
+    if (local_now(&local, &now)) {
+        int32_t today = companion_local_day_key(&local);
+        companion_pet_roll_day(&s_pet, today, 0);
+        s_pet.last_update_epoch = now;
+        s_pet.last_interaction_epoch = now;
+    }
+    s_notice = COMPANION_NOTICE_NONE;
+    s_notice_seconds = 0;
+    s_state.pet_action_seconds = 0;
+    enter_companion_locked(false);
+    s_persist_request = true;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "pet reset to fresh BABY");
 }
 
 bool companion_model_start_legacy(void)

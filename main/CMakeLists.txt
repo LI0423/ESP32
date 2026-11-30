@@ -22,6 +22,7 @@ idf_component_register(
         "network.c"
         "ota.c"
         "provisioning.c"
+        "weather.c"
     INCLUDE_DIRS
         "."
         "../assets/deskpal"

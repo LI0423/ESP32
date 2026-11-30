@@ -476,13 +476,15 @@ static void test_hud_anchors_unchanged(void)
     assert(DESKPAL_STREAK_CY - DESKPAL_FONT_H / 2 == 16);
     assert(DESKPAL_STREAK_X + 4 * DESKPAL_FONT_W == 42);
 
-    assert(DESKPAL_SPRITE_COUNT == 45);
+    assert(DESKPAL_SPRITE_COUNT == 49);
     for (int id = 0; id < DESKPAL_SPRITE_COUNT; id++) {
         assert(deskpal_sprite_data((deskpal_sprite_id_t)id) != NULL);
         assert(deskpal_sprite_palette((deskpal_sprite_id_t)id) != NULL);
     }
     assert(deskpal_sprite_data(DESKPAL_SPRITE_BABY) != deskpal_sprite_data(DESKPAL_SPRITE_ADULT));
-    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_ADULT));
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_BABY) == DESKPAL_STORY_PALETTE_LEN);
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_FOCUS) == DESKPAL_PALETTE_LEN);
     assert(deskpal_sick_pill != NULL);
     assert(deskpal_hungry_rice != NULL);
     assert(deskpal_sleep_zzz != NULL);
@@ -593,6 +595,15 @@ static void test_serial_commands(void)
     assert(result.command == COMPANION_SERIAL_CMD_INVALID);
     companion_serial_parse("medicine 1", &result);
     assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+
+    companion_serial_parse("weather rain", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_WEATHER && result.weather_mode == 3);
+    companion_serial_parse("weather auto", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_WEATHER && result.weather_mode == 0);
+    companion_serial_parse("weather storm", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("reset", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_RESET_PET);
 }
 
 int main(void)

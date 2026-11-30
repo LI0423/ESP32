@@ -1,9 +1,13 @@
 #include "ble_transport.h"
 
 #include <string.h>
+#include <time.h>
 
+#include "cJSON.h"
 #include "companion_model.h"
 #include "deskpal_service.h"
+#include "network.h"
+#include "ota.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -31,6 +35,10 @@ static const ble_uuid128_t event_chr_uuid =
     BLE_UUID128_INIT(UUID_PREFIX, 0x45, 0x56, 0x4e, 0x54);
 static const ble_uuid128_t token_chr_uuid =
     BLE_UUID128_INIT(UUID_PREFIX, 0x54, 0x4f, 0x4b, 0x4e);
+static const ble_uuid128_t config_chr_uuid =
+    BLE_UUID128_INIT(UUID_PREFIX, 0x43, 0x4f, 0x4e, 0x46);
+static const ble_uuid128_t status_json_chr_uuid =
+    BLE_UUID128_INIT(UUID_PREFIX, 0x53, 0x4a, 0x53, 0x4e);
 
 /* EVENT payload: opcode, status (0 ok / 1 error), detail code. */
 enum {
@@ -49,6 +57,8 @@ static uint16_t s_status_handle;
 static uint16_t s_control_handle;
 static uint16_t s_event_handle;
 static uint16_t s_token_handle;
+static uint16_t s_config_handle;
+static uint16_t s_status_json_handle;
 static bool s_authed;
 static bool s_connected;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
@@ -171,6 +181,160 @@ static int token_access(uint16_t conn_handle, uint16_t attr_handle,
     return 0;
 }
 
+static const char *weather_name(companion_weather_t w)
+{
+    switch (w) {
+    case COMPANION_WEATHER_CLOUDY: return "cloudy";
+    case COMPANION_WEATHER_RAIN: return "rain";
+    case COMPANION_WEATHER_SNOW: return "snow";
+    case COMPANION_WEATHER_CLEAR:
+    default: return "clear";
+    }
+}
+
+static int status_json_access(uint16_t conn_handle, uint16_t attr_handle,
+                              struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn_handle;
+    (void)attr_handle;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_READ_CHR) return BLE_ATT_ERR_UNLIKELY;
+    companion_state_t st;
+    companion_model_snapshot(&st);
+    pad_ota_status_t ota;
+    pad_ota_get_status(&ota);
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON *timer = cJSON_AddObjectToObject(root, "timer");
+    cJSON *pet = cJSON_AddObjectToObject(root, "pet");
+    cJSON *ota_json = cJSON_AddObjectToObject(root, "ota");
+    cJSON_AddStringToObject(timer, "phase", companion_phase_name(st.phase));
+    cJSON_AddBoolToObject(timer, "continuous_focus", st.continuous_focus);
+    cJSON_AddNumberToObject(timer, "streak", st.streak);
+    cJSON_AddNumberToObject(timer, "completed_sessions", st.completed_sessions);
+    cJSON_AddNumberToObject(timer, "daily_goal", st.daily_goal);
+    cJSON_AddStringToObject(pet, "stage", companion_pet_stage_name((companion_pet_stage_t)st.pet.stage));
+    cJSON_AddNumberToObject(pet, "age_days", st.pet.age_days);
+    cJSON_AddNumberToObject(pet, "satiety", st.pet.satiety);
+    cJSON_AddNumberToObject(pet, "health", st.pet.health);
+    cJSON_AddNumberToObject(pet, "mood", st.pet.mood);
+    cJSON_AddNumberToObject(pet, "hygiene", st.pet.hygiene);
+    cJSON_AddNumberToObject(pet, "food", st.pet.food);
+    cJSON_AddNumberToObject(pet, "medicine", st.pet.medicine);
+    cJSON_AddNumberToObject(pet, "xp", st.pet.xp);
+    cJSON_AddNumberToObject(pet, "focus_count", st.pet.focus_count);
+    cJSON_AddNumberToObject(pet, "bond", st.pet.bond);
+    cJSON_AddStringToObject(pet, "personality", companion_pet_personality_name(
+        (companion_pet_personality_t)st.pet.personality));
+    cJSON_AddStringToObject(pet, "quirk", companion_pet_quirk_name(
+        (companion_pet_quirk_t)st.pet.daily_quirk));
+    cJSON_AddStringToObject(pet, "sick_reason", companion_pet_sick_reason_name(
+        (companion_pet_sick_reason_t)st.pet.sick_reason));
+    cJSON_AddBoolToObject(pet, "sick", st.pet.sick);
+    cJSON_AddBoolToObject(pet, "lonely", companion_pet_is_lonely(&st.pet, st.time_valid, (int64_t)time(NULL)));
+    cJSON_AddBoolToObject(pet, "energetic", companion_pet_is_energetic(&st.pet));
+    cJSON_AddBoolToObject(pet, "golden", companion_pet_is_golden(&st.pet));
+    cJSON_AddNumberToObject(pet, "feed_cooldown_seconds", 0);
+    cJSON_AddNumberToObject(pet, "play_cooldown_seconds", 0);
+    cJSON_AddNumberToObject(pet, "clean_cooldown_seconds", 0);
+    cJSON_AddNumberToObject(pet, "medicine_cooldown_seconds", 0);
+    cJSON_AddNumberToObject(ota_json, "state_code", ota.state);
+    cJSON_AddStringToObject(root, "weather", weather_name(st.weather));
+    cJSON_AddBoolToObject(root, "weather_valid", st.weather_valid);
+    cJSON_AddNumberToObject(root, "weather_temp_c", st.weather_temp_c);
+    cJSON_AddStringToObject(root, "local_time", st.clock);
+    cJSON_AddStringToObject(root, "local_date", st.date);
+    cJSON_AddBoolToObject(root, "online", st.online);
+    cJSON_AddBoolToObject(root, "connected", companion_network_is_connected());
+    char *text = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!text) return BLE_ATT_ERR_UNLIKELY;
+    int rc = os_mbuf_append(ctxt->om, text, strlen(text));
+    free(text);
+    return rc;
+}
+
+static int config_access(uint16_t conn_handle, uint16_t attr_handle,
+                         struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn_handle;
+    (void)attr_handle;
+    (void)arg;
+    companion_config_t cfg;
+    if (deskpal_service_config_get(&cfg) != ESP_OK) return BLE_ATT_ERR_UNLIKELY;
+
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+        cJSON *root = cJSON_CreateObject();
+        cJSON_AddStringToObject(root, "wifi_ssid", cfg.wifi_ssid);
+        cJSON_AddStringToObject(root, "ota_url", cfg.ota_url);
+        cJSON_AddStringToObject(root, "pet_name", cfg.pet_name);
+        cJSON_AddStringToObject(root, "legacy_log", cfg.legacy_log);
+        cJSON_AddStringToObject(root, "weather_city", cfg.weather_city);
+        cJSON_AddStringToObject(root, "weather_lat", cfg.weather_lat);
+        cJSON_AddStringToObject(root, "weather_lon", cfg.weather_lon);
+        cJSON_AddBoolToObject(root, "wifi_password_set", cfg.wifi_password[0] != '\0');
+        cJSON_AddBoolToObject(root, "admin_token_set", cfg.admin_token[0] != '\0');
+        cJSON_AddNumberToObject(root, "brightness", cfg.brightness);
+        cJSON_AddNumberToObject(root, "daily_goal", cfg.daily_goal);
+        cJSON_AddNumberToObject(root, "wake_hour", cfg.wake_hour);
+        cJSON_AddNumberToObject(root, "sleep_hour", cfg.sleep_hour);
+        cJSON_AddNumberToObject(root, "accessory", cfg.accessory);
+        cJSON_AddNumberToObject(root, "generation", cfg.generation);
+        char *text = cJSON_PrintUnformatted(root);
+        cJSON_Delete(root);
+        if (!text) return BLE_ATT_ERR_UNLIKELY;
+        int rc = os_mbuf_append(ctxt->om, text, strlen(text));
+        free(text);
+        return rc;
+    }
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
+    char buf[1024] = {0};
+    uint16_t len = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf) - 1, &len) != 0)
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    buf[len] = '\0';
+    if (!s_authed) {
+        send_event(0x06, EVT_AUTH_REQUIRED, 0);
+        return 0;
+    }
+    cJSON *root = cJSON_Parse(buf);
+    if (!root) {
+        send_event(0x06, EVT_BAD_OPCODE, 0);
+        return 0;
+    }
+#define BLE_CFG_STR(key, field) do {                                       \
+        const cJSON *it = cJSON_GetObjectItemCaseSensitive(root, key);      \
+        if (cJSON_IsString(it) && it->valuestring)                          \
+            strlcpy(cfg.field, it->valuestring, sizeof(cfg.field));         \
+    } while (0)
+#define BLE_CFG_NUM(key, field) do {                                       \
+        const cJSON *it = cJSON_GetObjectItemCaseSensitive(root, key);      \
+        if (cJSON_IsNumber(it)) cfg.field = (uint8_t)it->valuedouble;       \
+    } while (0)
+    BLE_CFG_STR("wifi_ssid", wifi_ssid);
+    BLE_CFG_STR("ota_url", ota_url);
+    BLE_CFG_STR("pet_name", pet_name);
+    BLE_CFG_STR("weather_city", weather_city);
+    BLE_CFG_STR("weather_lat", weather_lat);
+    BLE_CFG_STR("weather_lon", weather_lon);
+    const cJSON *pwd = cJSON_GetObjectItemCaseSensitive(root, "wifi_password");
+    if (cJSON_IsString(pwd) && pwd->valuestring && pwd->valuestring[0])
+        strlcpy(cfg.wifi_password, pwd->valuestring, sizeof(cfg.wifi_password));
+    const cJSON *clear = cJSON_GetObjectItemCaseSensitive(root, "clear_wifi_password");
+    if (cJSON_IsTrue(clear)) cfg.wifi_password[0] = '\0';
+    BLE_CFG_NUM("brightness", brightness);
+    BLE_CFG_NUM("daily_goal", daily_goal);
+    BLE_CFG_NUM("wake_hour", wake_hour);
+    BLE_CFG_NUM("sleep_hour", sleep_hour);
+    BLE_CFG_NUM("accessory", accessory);
+#undef BLE_CFG_STR
+#undef BLE_CFG_NUM
+    cJSON_Delete(root);
+    esp_err_t err = deskpal_service_config_apply(&cfg);
+    send_event(0x06, err == ESP_OK ? EVT_OK : EVT_ACTION_REJECTED, 0);
+    return 0;
+}
+
 static const struct ble_gatt_svc_def gatt_services[] = {
     {
         .type = BLE_GATT_SVC_TYPE_PRIMARY,
@@ -199,6 +363,18 @@ static const struct ble_gatt_svc_def gatt_services[] = {
                 .access_cb = token_access,
                 .flags = BLE_GATT_CHR_F_WRITE,
                 .val_handle = &s_token_handle,
+            },
+            {
+                .uuid = &config_chr_uuid.u,
+                .access_cb = config_access,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE,
+                .val_handle = &s_config_handle,
+            },
+            {
+                .uuid = &status_json_chr_uuid.u,
+                .access_cb = status_json_access,
+                .flags = BLE_GATT_CHR_F_READ,
+                .val_handle = &s_status_json_handle,
             },
             {0},
         },
@@ -269,8 +445,11 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             ble_gatts_find_chr(&gatt_svc_uuid.u, &status_chr_uuid.u, &def, &s_status_handle);
             ble_gatts_find_chr(&gatt_svc_uuid.u, &event_chr_uuid.u, &def, &s_event_handle);
             ble_gatts_find_chr(&gatt_svc_uuid.u, &token_chr_uuid.u, &def, &s_token_handle);
-            ESP_LOGI(TAG, "handles status=%u event=%u token=%u",
-                     s_status_handle, s_event_handle, s_token_handle);
+            ble_gatts_find_chr(&gatt_svc_uuid.u, &config_chr_uuid.u, &def, &s_config_handle);
+            ble_gatts_find_chr(&gatt_svc_uuid.u, &status_json_chr_uuid.u, &def, &s_status_json_handle);
+            ESP_LOGI(TAG, "handles status=%u event=%u token=%u config=%u json=%u",
+                     s_status_handle, s_event_handle, s_token_handle, s_config_handle,
+                     s_status_json_handle);
         }
         ESP_LOGI(TAG, "BLE %s (handle=%u)", s_connected ? "connected" : "connect failed",
                  (unsigned)event->connect.conn_handle);

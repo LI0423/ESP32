@@ -2,8 +2,10 @@
 
 #include <string.h>
 
+#include "companion_schedule.h"
 #include "config_store.h"
 #include "network.h"
+#include "weather.h"
 
 companion_pet_action_result_t deskpal_service_pet_action(companion_pet_action_t action)
 {
@@ -33,6 +35,23 @@ void deskpal_service_request_restart(void)
 bool deskpal_service_start_legacy(void)
 {
     return companion_model_start_legacy();
+}
+
+esp_err_t deskpal_service_config_get(companion_config_t *out)
+{
+    return companion_config_get(out);
+}
+
+esp_err_t deskpal_service_config_apply(const companion_config_t *config)
+{
+    esp_err_t err = companion_config_set(config);
+    if (err == ESP_OK) {
+        companion_model_set_daily_goal(config->daily_goal);
+        companion_schedule_set_hours(config->wake_hour, config->sleep_hour);
+        companion_model_set_accessory(config->accessory);
+        companion_weather_trigger_refresh();
+    }
+    return err;
 }
 
 bool deskpal_service_token_valid(const char *token)

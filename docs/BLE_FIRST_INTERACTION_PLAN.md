@@ -135,7 +135,7 @@ BLE handler ──┘
 | :--- | :--- | :--- |
 | **P0 决策** | ~~确认页面托管方案~~ **已选 A：板端只留静态 HTTPS 页**；仍需确认是否要求 iOS 支持 | ✅ 方案已拍板 |
 | **P1 原型（✅ 已完成）** | `main/ble_transport.c/.h`：NimBLE 外设，设备名 `DeskPal`，GATT 服务 + `STATUS` 特征值（16 字节紧凑状态，Read + Notify）。已用 Bleak 实测：扫描到 `DeskPal`、连接成功、发现服务 `01435653…` 与特征 `54415453…`、Read 返回 16 字节状态、订阅后收到通知。踩坑修复：WiFi modem sleep 必须开启（`WIFI_PS_MIN_MODEM`）、关闭 WiFi IRAM 优化、开启 `ESP_COEX_POWER_MANAGEMENT`、主任务栈提升到 8192、GATT 服务需在 host task 启动前注册。mDNS 已关闭。固件约 1.285 MB，OTA 余量 18% | ✅ 连接、读、通知全部实测通过 |
-| **P2 服务层** | 抽取 `deskpal_service.c`；HTTP 与 BLE 共用逻辑；实现 opcode、紧凑状态、token 认证、EVENT 通知 | 两种通道行为一致，主机测试通过 |
+| **P2 服务层（✅ 已完成）** | 新增 `deskpal_service.c/.h`;HTTP handler 与 BLE CONTROL 均调用同一套服务函数。GATT 增加 CONTROL(写)、EVENT(通知)、TOKEN(写);opcode:0x10 feed/0x11 play/0x12 clean/0x13 medicine/0x20 focus/0x21 companion/0x22 standby/0x40 reboot/0x50 legacy。Bleak 实测:错误 token→`000100`,正确 token→`000000`,照护/计时→`100000`/`210000`/`200000`,板端状态同步变化 | ✅ 双通道共用服务层，主机测试通过 |
 | **P3 网页 BLE 化** | `api()` 改为 BLE 客户端；保留 UI 与中文反馈；断线重连 | 浏览器点击所有按钮均有反馈，状态自动刷新 |
 | **P4 收缩 HTTPS** | 删除 `/api/*` 路由，仅保留 `GET /`（方案 A）或完全关闭（方案 B）；OTA 保持 HTTPS | 抓包确认交互数据不再走 WiFi |
 | **P5 稳定化** | 绑定/加密、共存策略、OTA 与 BLE 互斥、错误码映射、文档同步 | 长时间运行无断连；OTA 后 BLE 可恢复 |

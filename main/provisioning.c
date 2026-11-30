@@ -8,6 +8,7 @@
 #include "cJSON.h"
 #include "admin_cert.h"
 #include "companion_model.h"
+#include "deskpal_service.h"
 #include "companion_progress.h"
 #include "companion_schedule.h"
 #include "config_store.h"
@@ -696,7 +697,7 @@ static esp_err_t config_post_handler(httpd_req_t *request)
     cJSON_AddBoolToObject(response, "connected", companion_network_is_connected());
     cJSON_AddBoolToObject(response, "rebooting", reboot_after_save);
     esp_err_t send_result = send_json(request, response);
-    if (reboot_after_save && send_result == ESP_OK) companion_network_request_restart();
+    if (reboot_after_save && send_result == ESP_OK) deskpal_service_request_restart();
     return send_result;
 }
 
@@ -739,7 +740,7 @@ static esp_err_t restart_post_handler(httpd_req_t *request)
     if (preflight != ESP_OK) return preflight;
     esp_err_t auth = require_admin(request);
     if (auth != ESP_OK) return auth;
-    companion_network_request_restart();
+    deskpal_service_request_restart();
     cJSON *response = cJSON_CreateObject();
     cJSON_AddBoolToObject(response, "accepted", true);
     return send_json(request, response);
@@ -760,7 +761,7 @@ static esp_err_t timer_focus_post_handler(httpd_req_t *request)
         if (cont && cJSON_IsBool(cont)) continuous = cJSON_IsTrue(cont);
         cJSON_Delete(root);
     }
-    companion_model_start_focus(continuous);
+    deskpal_service_timer_focus(continuous);
     cJSON *response = cJSON_CreateObject();
     cJSON_AddBoolToObject(response, "accepted", true);
     cJSON_AddStringToObject(response, "phase", "focus");
@@ -779,7 +780,7 @@ static esp_err_t timer_companion_post_handler(httpd_req_t *request)
         if (!root) return ESP_OK;
         cJSON_Delete(root);
     }
-    companion_model_enter_companion();
+    deskpal_service_timer_companion();
     cJSON *response = cJSON_CreateObject();
     cJSON_AddBoolToObject(response, "accepted", true);
     cJSON_AddStringToObject(response, "phase", "companion");
@@ -797,7 +798,7 @@ static esp_err_t timer_standby_post_handler(httpd_req_t *request)
         if (!root) return ESP_OK;
         cJSON_Delete(root);
     }
-    companion_model_standby_until_morning();
+    deskpal_service_timer_standby();
     cJSON *response = cJSON_CreateObject();
     cJSON_AddBoolToObject(response, "accepted", true);
     cJSON_AddStringToObject(response, "phase", "standby");
@@ -834,7 +835,7 @@ static esp_err_t pet_action_post_handler(httpd_req_t *request)
         return send_error(request, 404, "unknown pet action");
     }
 
-    companion_pet_action_result_t result = companion_model_pet_action(action);
+    companion_pet_action_result_t result = deskpal_service_pet_action(action);
     if (result != COMPANION_PET_ACTION_OK && result != COMPANION_PET_ACTION_OVERFED)
         return send_error(request, 409, companion_pet_action_result_name(result));
 
@@ -881,7 +882,7 @@ static esp_err_t pet_legacy_post_handler(httpd_req_t *request)
                  (unsigned long)state.pet.focus_count);
         companion_config_record_legacy(entry);
     }
-    if (!companion_model_start_legacy()) {
+    if (!deskpal_service_start_legacy()) {
         return send_error(request, 409, "legacy transition unavailable");
     }
     cJSON *response = cJSON_CreateObject();

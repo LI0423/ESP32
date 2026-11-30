@@ -37,9 +37,6 @@ CONFIG_ESP_HTTPS_SERVER_ENABLE=y
 
 # BLE-first interaction transport (Phase 1 prototype): NimBLE peripheral only.
 CONFIG_BT_ENABLED=y
-CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
-CONFIG_BTDM_CTRL_MODE_BR_EDR_ONLY=n
-CONFIG_BTDM_CTRL_MODE_BTDM=n
 CONFIG_BT_BLUEDROID_ENABLED=n
 CONFIG_BT_NIMBLE_ENABLED=y
 # WiFi/BT coexistence: IRAM optimizations conflict with the coex spinlock.

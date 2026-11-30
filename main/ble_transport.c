@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "companion_model.h"
+#include "deskpal_service.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -18,13 +19,26 @@
 
 #define TAG "deskpal_ble"
 
-/* Custom 128-bit UUIDs. Only STATUS exists in this prototype. */
+/* Custom 128-bit UUIDs for the DeskPal GATT service. */
+#define UUID_PREFIX 0x44, 0x65, 0x73, 0x6b, 0x50, 0x61, 0x6c, 0x00, 0x42, 0x4c, 0x45, 0x00
 static const ble_uuid128_t gatt_svc_uuid =
-    BLE_UUID128_INIT(0x44, 0x65, 0x73, 0x6b, 0x50, 0x61, 0x6c, 0x00,
-                     0x42, 0x4c, 0x45, 0x00, 0x53, 0x56, 0x43, 0x01);
+    BLE_UUID128_INIT(UUID_PREFIX, 0x53, 0x56, 0x43, 0x01);
 static const ble_uuid128_t status_chr_uuid =
-    BLE_UUID128_INIT(0x44, 0x65, 0x73, 0x6b, 0x50, 0x61, 0x6c, 0x00,
-                     0x42, 0x4c, 0x45, 0x00, 0x53, 0x54, 0x41, 0x54);
+    BLE_UUID128_INIT(UUID_PREFIX, 0x53, 0x54, 0x41, 0x54);
+static const ble_uuid128_t control_chr_uuid =
+    BLE_UUID128_INIT(UUID_PREFIX, 0x43, 0x54, 0x52, 0x4c);
+static const ble_uuid128_t event_chr_uuid =
+    BLE_UUID128_INIT(UUID_PREFIX, 0x45, 0x56, 0x4e, 0x54);
+static const ble_uuid128_t token_chr_uuid =
+    BLE_UUID128_INIT(UUID_PREFIX, 0x54, 0x4f, 0x4b, 0x4e);
+
+/* EVENT payload: opcode, status (0 ok / 1 error), detail code. */
+enum {
+    EVT_OK = 0,
+    EVT_AUTH_REQUIRED = 1,
+    EVT_BAD_OPCODE = 2,
+    EVT_ACTION_REJECTED = 3,
+};
 
 /* Packed prototype status: version, phase, remaining (2B), satiety, health,
  * mood, hygiene, food, medicine, stage, sick, online, time_valid, weather. */
@@ -32,6 +46,10 @@ static const ble_uuid128_t status_chr_uuid =
 static int gap_event(struct ble_gap_event *event, void *arg);
 
 static uint16_t s_status_handle;
+static uint16_t s_control_handle;
+static uint16_t s_event_handle;
+static uint16_t s_token_handle;
+static bool s_authed;
 static bool s_connected;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 
@@ -75,6 +93,84 @@ static int status_access(uint16_t conn_handle, uint16_t attr_handle,
     }
 }
 
+static void send_event(uint8_t opcode, uint8_t status, uint8_t detail)
+{
+    if (!s_connected || s_event_handle == 0) return;
+    uint8_t payload[3] = {opcode, status, detail};
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(payload, sizeof(payload));
+    if (om) ble_gatts_notify_custom(s_conn_handle, s_event_handle, om);
+}
+
+static int control_access(uint16_t conn_handle, uint16_t attr_handle,
+                          struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn_handle;
+    (void)attr_handle;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
+    uint8_t buf[8] = {0};
+    uint16_t len = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0 || len < 1)
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    uint8_t op = buf[0];
+    if (!s_authed) {
+        send_event(op, EVT_AUTH_REQUIRED, 0);
+        return 0;
+    }
+    switch (op) {
+    case 0x10: /* feed */
+    case 0x11: /* play */
+    case 0x12: /* clean */
+    case 0x13: { /* medicine */
+        companion_pet_action_t action = (companion_pet_action_t)(op - 0x0f);
+        companion_pet_action_result_t result = deskpal_service_pet_action(action);
+        send_event(op, result == COMPANION_PET_ACTION_OK || result == COMPANION_PET_ACTION_OVERFED
+                      ? EVT_OK : EVT_ACTION_REJECTED, (uint8_t)result);
+        break;
+    }
+    case 0x20: /* focus; buf[1]=continuous */
+        deskpal_service_timer_focus(len > 1 && buf[1] != 0);
+        send_event(op, EVT_OK, 0);
+        break;
+    case 0x21: /* companion */
+        deskpal_service_timer_companion();
+        send_event(op, EVT_OK, 0);
+        break;
+    case 0x22: /* standby */
+        deskpal_service_timer_standby();
+        send_event(op, EVT_OK, 0);
+        break;
+    case 0x40: /* reboot */
+        deskpal_service_request_restart();
+        send_event(op, EVT_OK, 0);
+        break;
+    case 0x50: /* legacy */
+        send_event(op, deskpal_service_start_legacy() ? EVT_OK : EVT_ACTION_REJECTED, 0);
+        break;
+    default:
+        send_event(op, EVT_BAD_OPCODE, 0);
+        break;
+    }
+    return 0;
+}
+
+static int token_access(uint16_t conn_handle, uint16_t attr_handle,
+                        struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn_handle;
+    (void)attr_handle;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
+    char buf[65] = {0};
+    uint16_t len = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf) - 1, &len) != 0)
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    buf[len] = '\0';
+    s_authed = deskpal_service_token_valid(buf);
+    send_event(0x00, s_authed ? EVT_OK : EVT_AUTH_REQUIRED, 0);
+    return 0;
+}
+
 static const struct ble_gatt_svc_def gatt_services[] = {
     {
         .type = BLE_GATT_SVC_TYPE_PRIMARY,
@@ -85,6 +181,24 @@ static const struct ble_gatt_svc_def gatt_services[] = {
                 .access_cb = status_access,
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &s_status_handle,
+            },
+            {
+                .uuid = &control_chr_uuid.u,
+                .access_cb = control_access,
+                .flags = BLE_GATT_CHR_F_WRITE,
+                .val_handle = &s_control_handle,
+            },
+            {
+                .uuid = &event_chr_uuid.u,
+                .access_cb = status_access,
+                .flags = BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &s_event_handle,
+            },
+            {
+                .uuid = &token_chr_uuid.u,
+                .access_cb = token_access,
+                .flags = BLE_GATT_CHR_F_WRITE,
+                .val_handle = &s_token_handle,
             },
             {0},
         },
@@ -150,10 +264,13 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         s_connected = event->connect.status == 0;
         s_conn_handle = s_connected ? event->connect.conn_handle : BLE_HS_CONN_HANDLE_NONE;
         if (s_connected) {
-            uint16_t def_handle = 0;
-            int rc = ble_gatts_find_chr(&gatt_svc_uuid.u, &status_chr_uuid.u,
-                                        &def_handle, &s_status_handle);
-            ESP_LOGI(TAG, "STATUS handle=%u (rc=%d)", s_status_handle, rc);
+            uint16_t def = 0;
+            s_authed = false;
+            ble_gatts_find_chr(&gatt_svc_uuid.u, &status_chr_uuid.u, &def, &s_status_handle);
+            ble_gatts_find_chr(&gatt_svc_uuid.u, &event_chr_uuid.u, &def, &s_event_handle);
+            ble_gatts_find_chr(&gatt_svc_uuid.u, &token_chr_uuid.u, &def, &s_token_handle);
+            ESP_LOGI(TAG, "handles status=%u event=%u token=%u",
+                     s_status_handle, s_event_handle, s_token_handle);
         }
         ESP_LOGI(TAG, "BLE %s (handle=%u)", s_connected ? "connected" : "connect failed",
                  (unsigned)event->connect.conn_handle);

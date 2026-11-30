@@ -19,6 +19,7 @@ idf_component_register(
         "companion_timer.c"
         "companion_ui.c"
         "config_store.c"
+        "deskpal_service.c"
         "lcd.c"
         "network.c"
         "ota.c"

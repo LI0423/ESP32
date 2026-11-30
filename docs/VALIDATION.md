@@ -101,7 +101,7 @@ free in app partition:            0x42540 (17.3%)
 - HTTP JSON 解析释放后使用（UAF）
 - 管理接口认证与常量时间令牌比较
 - HTTP 请求体大小、类型和绝对接收期限
-- 错误 WiFi 凭据下保留配网 AP
+- 配网 AP 已移除;错误 WiFi 凭据下可通过 BLE CONFIG 通道重设
 - OTA 总超时、无进展超时和取消
 - SNTP 初始化失败重试
 - NVS 计时记录版本与范围校验

@@ -138,7 +138,7 @@ BLE handler ──┘
 | **P2 服务层（✅ 已完成）** | 新增 `deskpal_service.c/.h`;HTTP handler 与 BLE CONTROL 均调用同一套服务函数。GATT 增加 CONTROL(写)、EVENT(通知)、TOKEN(写);opcode:0x10 feed/0x11 play/0x12 clean/0x13 medicine/0x20 focus/0x21 companion/0x22 standby/0x40 reboot/0x50 legacy。Bleak 实测:错误 token→`000100`,正确 token→`000000`,照护/计时→`100000`/`210000`/`200000`,板端状态同步变化 | ✅ 双通道共用服务层，主机测试通过 |
 | **P3 网页 BLE 化（✅ 已完成实现，浏览器实机点验待网络同段）** | 网页新增「连接小窗（BLE）」按钮；`api()` 改为 Web Bluetooth 客户端，除 OTA 仍走 HTTPS 外，状态/设置/照护/计时/重启/传承全部走 BLE GATT。STATUS_JSON 与 CONFIG 通道已用 Bleak 实测读通；网页 JS 通过 `node --check`；令牌/控制/事件链路实测 `000100/000000/210000/200000/100006`。当前电脑与板子不同网段(`192.168.8.x` vs `192.168.10.x`)，无法用浏览器打开板载静态页做最终点击验证 | 网页脚本语法通过；BLE 端到端通过；同网段后完成页面点验 |
 | **P4 收缩 HTTPS（✅ 已完成）** | HTTP 仅保留 `GET /` 静态页与 `/api/ota`、`/api/ota/cancel`;其余 `/api/config`、`/api/status`、`/api/pet/*`、`/api/timer/*`、`/api/restart`、`/api/pet/legacy` 全部删除;同时移除配网 AP(纯 STA)。BLE 控制实测仍正常(令牌/计时/照护事件) | ✅ 交互数据不再走 HTTP,OTA 仍走 HTTPS |
-| **P5 稳定化** | 绑定/加密、共存策略、OTA 与 BLE 互斥、错误码映射、文档同步 | 长时间运行无断连；OTA 后 BLE 可恢复 |
+| **P5 稳定化（✅ 已完成主要项）** | 启用 BLE 绑定 + LE Secure Connections(Just Works,无显示屏);OTA 期间停止广播并拒绝 CONTROL 命令,重启后恢复;网页错误码已中文化、断线有重连提示;README/规划文档同步 | ✅ Bleak 配对/令牌/控制实测通过;OTA 互斥已实现 |
 
 ---
 

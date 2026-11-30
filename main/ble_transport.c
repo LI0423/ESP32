@@ -14,6 +14,7 @@
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
+#include "host/ble_sm.h"
 #include "host/ble_uuid.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
@@ -123,6 +124,10 @@ static int control_access(uint16_t conn_handle, uint16_t attr_handle,
     if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0 || len < 1)
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     uint8_t op = buf[0];
+    if (pad_ota_is_busy()) {
+        send_event(op, EVT_ACTION_REJECTED, 0); /* BLE paused during OTA */
+        return 0;
+    }
     if (!s_authed) {
         send_event(op, EVT_AUTH_REQUIRED, 0);
         return 0;
@@ -384,6 +389,7 @@ static const struct ble_gatt_svc_def gatt_services[] = {
 
 static void advertise(void)
 {
+    if (pad_ota_is_busy()) return; /* no BLE advertising while updating firmware */
     struct ble_gap_adv_params adv_params;
     struct ble_hs_adv_fields fields;
     uint8_t value[STATUS_LEN];
@@ -493,6 +499,12 @@ void deskpal_ble_start(void)
     }
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
+    /* Bonded LE Secure Connections; no display, so Just Works pairing. */
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+    ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
     /* Register application GATT services before the host task starts. */
     ble_svc_gap_init();
     ble_svc_gatt_init();

@@ -11,6 +11,8 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_mac.h"
+#include "esp_system.h"
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
@@ -23,6 +25,9 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 #define TAG "deskpal_ble"
+
+/* ESP-NimBLE config store (NVS-backed bonding keys). */
+void ble_store_config_init(void);
 
 /* Custom 128-bit UUIDs for the DeskPal GATT service. */
 #define UUID_PREFIX 0x44, 0x65, 0x73, 0x6b, 0x50, 0x61, 0x6c, 0x00, 0x42, 0x4c, 0x45, 0x00
@@ -354,7 +359,7 @@ static const struct ble_gatt_svc_def gatt_services[] = {
             {
                 .uuid = &control_chr_uuid.u,
                 .access_cb = control_access,
-                .flags = BLE_GATT_CHR_F_WRITE,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC,
                 .val_handle = &s_control_handle,
             },
             {
@@ -366,19 +371,20 @@ static const struct ble_gatt_svc_def gatt_services[] = {
             {
                 .uuid = &token_chr_uuid.u,
                 .access_cb = token_access,
-                .flags = BLE_GATT_CHR_F_WRITE,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC,
                 .val_handle = &s_token_handle,
             },
             {
                 .uuid = &config_chr_uuid.u,
                 .access_cb = config_access,
-                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC |
+                        BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC,
                 .val_handle = &s_config_handle,
             },
             {
                 .uuid = &status_json_chr_uuid.u,
                 .access_cb = status_json_access,
-                .flags = BLE_GATT_CHR_F_READ,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC,
                 .val_handle = &s_status_json_handle,
             },
             {0},
@@ -412,7 +418,7 @@ static void advertise(void)
     memset(&adv_params, 0, sizeof(adv_params));
     adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-    rc = ble_gap_adv_start(0, NULL, BLE_HS_FOREVER,
+    rc = ble_gap_adv_start(BLE_OWN_ADDR_RANDOM, NULL, BLE_HS_FOREVER,
                           &adv_params, gap_event, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "advertising failed: %d", rc);
@@ -430,6 +436,14 @@ static void advertise(void)
 
 static void on_sync(void)
 {
+    /* Fixed random static address derived from the chip MAC. Gives the device
+     * a stable BLE identity independent of stale peer bonding records. */
+    uint8_t addr[6] = {0};
+    if (esp_read_mac(addr, ESP_MAC_WIFI_STA) == ESP_OK) {
+        addr[0] ^= 0x5a; /* distinct stable identity for NVS-persisted bonds */
+        addr[5] |= 0xc0; /* random static-identity bit */
+        if (ble_hs_id_set_rnd(addr) != 0) ESP_LOGW(TAG, "set random addr failed");
+    }
     advertise();
 }
 
@@ -446,6 +460,10 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         s_connected = event->connect.status == 0;
         s_conn_handle = s_connected ? event->connect.conn_handle : BLE_HS_CONN_HANDLE_NONE;
         if (s_connected) {
+            /* Trigger LE Secure Connections pairing from the peripheral so
+             * macOS/Web Bluetooth does not need an explicit pair() call. */
+            int sec_rc = ble_gap_security_initiate(event->connect.conn_handle);
+            ESP_LOGI(TAG, "security initiate rc=%d", sec_rc);
             uint16_t def = 0;
             s_authed = false;
             ble_gatts_find_chr(&gatt_svc_uuid.u, &status_chr_uuid.u, &def, &s_status_handle);
@@ -505,6 +523,8 @@ void deskpal_ble_start(void)
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     ble_hs_cfg.sm_our_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
     ble_hs_cfg.sm_their_key_dist |= BLE_SM_PAIR_KEY_DIST_ENC;
+    /* Persist bonding keys in NVS so pairing survives reboot. */
+    ble_store_config_init();
     /* Register application GATT services before the host task starts. */
     ble_svc_gap_init();
     ble_svc_gatt_init();

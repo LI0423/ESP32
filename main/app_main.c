@@ -38,6 +38,8 @@ static void publish_status(void)
 {
     companion_state_t state;
     companion_model_snapshot(&state);
+    char ip[16];
+    companion_network_get_ip(ip, sizeof(ip));
     char line[768];
     int length = snprintf(line, sizeof(line),
         "{\"v\":1,\"type\":\"status\",\"phase\":\"%s\",\"remaining\":%lu,"
@@ -48,7 +50,7 @@ static void publish_status(void)
         "\"health\":%u,\"mood\":%u,\"hygiene\":%u,\"food\":%u,"
         "\"medicine\":%u,\"xp\":%lu,\"focus_count\":%lu,\"sick\":%s,"
         "\"sick_reason\":\"%s\",\"lonely\":%s,\"energetic\":%s},"
-        "\"online\":%s,\"time_valid\":%s,"
+        "\"online\":%s,\"time_valid\":%s,\"ip\":\"%s\","
         "\"standby\":%s,\"continuous_focus\":%s,\"clock\":\"%s\",\"date\":\"%s\"}\n",
         companion_phase_name(state.phase),
         (unsigned long)state.remaining_seconds,
@@ -72,6 +74,7 @@ static void publish_status(void)
         state.energetic ? "true" : "false",
         state.online ? "true" : "false",
         state.time_valid ? "true" : "false",
+        ip,
         state.standby ? "true" : "false",
         state.continuous_focus ? "true" : "false",
         state.clock, state.date);

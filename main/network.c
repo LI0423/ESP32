@@ -286,6 +286,15 @@ bool companion_network_time_valid(void)
     return s_time_valid && (uint32_t)(now_ms() - s_last_sync_ms) < TIME_VALID_MS;
 }
 
+void companion_network_get_ip(char *out, size_t capacity)
+{
+    if (!out || capacity == 0) return;
+    strlcpy(out, "-", capacity);
+    esp_netif_ip_info_t info = {0};
+    if (s_sta_netif && esp_netif_get_ip_info(s_sta_netif, &info) == ESP_OK)
+        esp_ip4addr_ntoa(&info.ip, out, capacity);
+}
+
 void companion_network_set_manual_time(int64_t epoch)
 {
     struct timeval tv = {.tv_sec = (time_t)epoch, .tv_usec = 0};

@@ -4,7 +4,7 @@ ESP32-S3 桌面电子宠物：240×240 单屏像素角色、实时生理消耗�
 
 ## 当前功能
 
-- 无实体按键、旋转编码器、触摸或音频；通过 HTTPS 管理页和 USB 串口交互
+- 无实体按键、旋转编码器、触摸或音频；通过 BLE 与 USB 串口交互，OTA 走 HTTPS
 - 板端独立运行，不依赖 PC Agent
 - 宠物属性：饱食度、健康、心情、清洁度、食物、药品、经验、年龄与成长阶段
 - 照护动作：喂食、用药、陪玩、清洁；动作有冷却时间，食物和药品为限量库存
@@ -155,21 +155,22 @@ token                打印管理令牌
 
 `goal` 只接受 1–99 的整数；照护命令不接受参数。无效输入不会改变状态。
 
-## 网页 API
+## BLE GATT 接口
 
-管理页提供宠物状态摘要和四个照护按钮，以及 WiFi、亮度、今日目标、OTA、开始专注和待命操作。
+除 OTA 外,所有交互走 BLE。设备名 `DeskPal`,自定义服务 `01435653-...`:
 
-| 方法 | 路径 | 说明 |
+| 特征 | 属性 | 用途 |
 | --- | --- | --- |
-| GET | `/api/status` | 计时器、宠物、网络和 OTA 状态 |
-| POST | `/api/pet/feed` | 喂食 |
-| POST | `/api/pet/medicine` | 用药 |
-| POST | `/api/pet/play` | 陪玩 |
-| POST | `/api/pet/clean` | 清洁 |
-| POST | `/api/timer/focus` | 开始新一轮专注 |
-| POST | `/api/timer/standby` | 待命到下一个 08:00 |
+| `STATUS` | Read + Notify | 16 字节紧凑状态 |
+| `STATUS_JSON` | Read | 完整状态 JSON(约 312 字节) |
+| `CONFIG` | Read + Write | 配置读写(JSON) |
+| `CONTROL` | Write | 照护/计时/重启/传承 opcode |
+| `EVENT` | Notify | `[opcode, status, detail]` 结果 |
+| `TOKEN` | Write | 会话令牌 |
 
-所有修改、照护、重启、OTA 与计时操作都需要 `Authorization: Bearer <token>`。照护请求体可省略或传 `{}`。冷却、缺物品、未生病、生病过重等拒绝条件返回 HTTP 409 和 `error`；成功返回 `applied`、`result` 与最新 `pet` 状态。
+令牌校验通过后才接受 `CONTROL/CONFIG` 写操作。BLE 启用绑定与 LE Secure Connections,密钥持久化在 NVS;OTA 期间暂停 BLE 广播与控制。OTA 仍走 HTTPS:`POST /api/ota`、`POST /api/ota/cancel`。
+
+冷却、缺物品、未生病等拒绝通过 `EVENT` 返回对应 detail,网页会翻译成中文提示。
 
 ## OTA 与安全
 

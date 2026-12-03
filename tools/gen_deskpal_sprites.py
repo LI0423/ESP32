@@ -39,7 +39,8 @@ SPRITES = [
     ("deskpal_sprite_standby", "deskpal-char-standby-128.png", "timer"),
     ("deskpal_sprite_hungry", "deskpal-vitality-hungry-128.png", "vitality"),
     ("deskpal_sprite_sick", "deskpal-vitality-sick-128.png", "vitality"),
-    ("deskpal_sprite_baby", "pet-v2/deskpal-pet-baby-happy-128.png", "story"),
+    # Childhood default is the potted orange baby, not the emerald seedling.
+    ("deskpal_sprite_baby", "pet-v2/deskpal-pet-baby-pot-idle-128.png", "timer"),
     ("deskpal_sprite_child", "pet-v2/deskpal-pet-child-happy-128.png", "story"),
     ("deskpal_sprite_teen", "pet-v2/deskpal-pet-teen-happy-128.png", "story"),
     ("deskpal_sprite_adult", "pet-v2/deskpal-pet-adult-happy-128.png", "story"),
@@ -52,7 +53,7 @@ SPRITES = [
     ("deskpal_sprite_overfed", "pet-v2/deskpal-pet-overfed-128.png", "timer"),
     ("deskpal_sprite_bored", "pet-v2/deskpal-pet-bored-128.png", "timer"),
     ("deskpal_sprite_energetic", "pet-v2/deskpal-pet-energetic-128.png", "timer"),
-    ("deskpal_sprite_baby_blink", "pet-v2/deskpal-pet-baby-blink-128.png", "story"),
+    ("deskpal_sprite_baby_blink", "pet-v2/deskpal-pet-baby-pot-blink-128.png", "timer"),
     ("deskpal_sprite_child_blink", "pet-v2/deskpal-pet-child-blink-128.png", "story"),
     ("deskpal_sprite_teen_blink", "pet-v2/deskpal-pet-teen-blink-128.png", "story"),
     ("deskpal_sprite_adult_blink", "pet-v2/deskpal-pet-adult-blink-128.png", "story"),
@@ -78,8 +79,8 @@ SPRITES = [
     ("deskpal_sprite_acc_shades", "pet-v2/deskpal-acc-shades-128.png", "timer"),
     ("deskpal_sprite_dirty_2", "pet-v2/deskpal-pet-dirty-2-128.png", "timer"),
     ("deskpal_sprite_overfed_2", "pet-v2/deskpal-pet-overfed-2-128.png", "timer"),
-    ("deskpal_sprite_baby_curious", "pet-v2/deskpal-pet-baby-curious-128.png", "story"),
-    ("deskpal_sprite_baby_happy2", "pet-v2/deskpal-pet-baby-happy2-128.png", "story"),
+    ("deskpal_sprite_baby_curious", "pet-v2/deskpal-pet-baby-pot-curious-128.png", "timer"),
+    ("deskpal_sprite_baby_happy2", "pet-v2/deskpal-pet-baby-pot-happy-128.png", "timer"),
     ("deskpal_sprite_gaze", "pet-v2/deskpal-pet-gaze-128.png", "timer"),
     ("deskpal_sprite_acc_umbrella", "pet-v2/deskpal-acc-leaf-umbrella-128.png", "story"),
 ]
@@ -113,7 +114,7 @@ BACKGROUNDS = [
 PALETTE_SOURCE = {
     "timer": "deskpal-char-focus-128.png",
     "vitality": "deskpal-vitality-sick-128.png",
-    "story": "pet-v2/deskpal-pet-baby-happy-128.png",
+    "story": "pet-v2/deskpal-pet-child-happy-128.png",
 }
 
 
@@ -133,11 +134,11 @@ def load_palette(png: str, length: int = PALETTE_LEN, require_transparent: bool 
     return palette
 
 
-def load_indices(png: str, size: int = SPRITE) -> list[int]:
+def load_indices(png: str, size: int = SPRITE, require_transparent: bool = True) -> list[int]:
     image = Image.open(ASSETS / png)
     if image.mode != "P" or image.size != (size, size):
         raise SystemExit(f"{png}: expected a {size}x{size} indexed PNG")
-    if image.info.get("transparency") not in (None, TRANSPARENT):
+    if require_transparent and image.info.get("transparency") != TRANSPARENT:
         raise SystemExit(f"{png}: transparency index must be {TRANSPARENT}")
     if hasattr(image, "get_flattened_data"):
         return list(image.get_flattened_data())
@@ -323,16 +324,12 @@ def render() -> str:
         "    case DESKPAL_SPRITE_HUNGRY_2:\n"
         "    case DESKPAL_SPRITE_SICK_2:\n"
         "        return deskpal_vitality_palette;\n"
-        "    case DESKPAL_SPRITE_BABY:\n"
         "    case DESKPAL_SPRITE_CHILD:\n"
         "    case DESKPAL_SPRITE_TEEN:\n"
         "    case DESKPAL_SPRITE_ADULT:\n"
-        "    case DESKPAL_SPRITE_BABY_BLINK:\n"
         "    case DESKPAL_SPRITE_CHILD_BLINK:\n"
         "    case DESKPAL_SPRITE_TEEN_BLINK:\n"
         "    case DESKPAL_SPRITE_ADULT_BLINK:\n"
-        "    case DESKPAL_SPRITE_BABY_CURIOUS:\n"
-        "    case DESKPAL_SPRITE_BABY_HAPPY2:\n"
         "    case DESKPAL_SPRITE_ACC_UMBRELLA:\n"
         "        return deskpal_story_palette;\n"
         "    default:\n"
@@ -411,14 +408,48 @@ def render_pak() -> bytes:
     for _, png, size in SMALL_ICONS:
         buf += bytes(load_indices(png, size))
     for _, png in BACKGROUNDS:
-        buf += bytes(load_indices(png, BG_SIZE))
+        buf += bytes(load_indices(png, BG_SIZE, require_transparent=False))
     return bytes(buf)
+
+
+def stamp_index0_transparency(png: str) -> bool:
+    """Declare index 0 transparent without changing palette entries or pixels."""
+    path = ASSETS / png
+    image = Image.open(path)
+    if image.mode != "P":
+        raise SystemExit(f"{png}: expected indexed PNG")
+    raw = image.getpalette() or []
+    if tuple(raw[0:3]) != (0, 0, 0):
+        raise SystemExit(f"{png}: index 0 must be black before it can be transparent")
+    if image.info.get("transparency") == TRANSPARENT:
+        return False
+    before = list(image.get_flattened_data()) if hasattr(image, "get_flattened_data") else list(image.getdata())
+    image.save(path, transparency=TRANSPARENT)
+    after_img = Image.open(path)
+    after = list(after_img.get_flattened_data()) if hasattr(after_img, "get_flattened_data") else list(after_img.getdata())
+    if after != before or (after_img.getpalette() or [])[: len(raw)] != raw:
+        raise SystemExit(f"{png}: transparency stamp changed pixels or palette")
+    if after_img.info.get("transparency") != TRANSPARENT:
+        raise SystemExit(f"{png}: failed to set transparency index {TRANSPARENT}")
+    return True
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+
+    stamped = []
+    for _, png, _ in SPRITES:
+        if stamp_index0_transparency(png):
+            stamped.append(png)
+    for _, png, _ in SMALL_ICONS:
+        if stamp_index0_transparency(png):
+            stamped.append(png)
+    if stamped:
+        print("stamped index-0 transparency:")
+        for png in stamped:
+            print(f"  {png}")
 
     generated = render()
     pak = render_pak()

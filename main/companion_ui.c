@@ -1154,6 +1154,14 @@ static deskpal_sprite_id_t stage_loop_sprite(uint8_t stage, deskpal_sprite_id_t 
     return id;
 }
 
+deskpal_sprite_id_t companion_ui_successful_action_sprite(uint8_t stage,
+                                                         companion_pet_action_t action,
+                                                         uint32_t tick10)
+{
+    bool frame2 = ((tick10 / 3u) & 1u) != 0u;
+    return stage_loop_sprite(stage, pet_action_sprite(action, frame2));
+}
+
 static bool is_yearring_loop(deskpal_sprite_id_t id)
 {
     if (id >= DESKPAL_SPRITE_CHILD_FOCUS && id < DESKPAL_SPRITE_COUNT) return true;
@@ -1187,10 +1195,6 @@ static bool is_yearring_loop(deskpal_sprite_id_t id)
     case DESKPAL_SPRITE_ACTION_PLAY_2:
     case DESKPAL_SPRITE_ACTION_CLEAN:
     case DESKPAL_SPRITE_ACTION_CLEAN_2:
-    case DESKPAL_SPRITE_EAT_0:
-    case DESKPAL_SPRITE_EAT_1:
-    case DESKPAL_SPRITE_EAT_2:
-    case DESKPAL_SPRITE_EAT_3:
         return true;
     default:
         return false;
@@ -1218,7 +1222,6 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
     uint32_t bm = tick10 % 38u;
     bool blink = (bm == 0u || bm == 1u) || ((tick10 / 38u) % 3u == 0u && (bm == 5u || bm == 6u));
     bool action_f2 = ((tick10 / 3u) & 1u) != 0u; /* ~300ms per frame */
-    uint8_t action_frame = (uint8_t)((tick10 / 3u) & 3u);
     bool mood_f2   = ((tick10 / 7u) & 1u) != 0u; /* ~700ms expressive loop */
     bool sleep_f2  = ((tick10 / 12u) & 1u) != 0u; /* ~1.2s gentle snore loop */
 
@@ -1254,16 +1257,8 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
         id = action_f2 ? DESKPAL_SPRITE_OVERFED_2 : DESKPAL_SPRITE_OVERFED;
     } else if (state->pet_action_seconds > 0 &&
                state->pet_action_result == COMPANION_PET_ACTION_OK) {
-        if (state->pet.stage == COMPANION_PET_STAGE_ADULT &&
-            state->pet_action == COMPANION_PET_ACTION_FEED) {
-            static const deskpal_sprite_id_t eat[4] = {
-                DESKPAL_SPRITE_EAT_0, DESKPAL_SPRITE_EAT_1,
-                DESKPAL_SPRITE_EAT_2, DESKPAL_SPRITE_EAT_3,
-            };
-            id = eat[action_frame & 3u];
-        } else {
-            id = pet_action_sprite(state->pet_action, action_f2);
-        }
+        id = companion_ui_successful_action_sprite(state->pet.stage,
+                                                   state->pet_action, tick10);
     } else if (state->phase == COMPANION_PHASE_STANDBY) {
         id = sleep_f2 ? DESKPAL_SPRITE_SLEEP_2 : DESKPAL_SPRITE_SLEEP;
     } else if (state->notice_seconds > 0 &&

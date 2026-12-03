@@ -1,0 +1,1 @@
+1beb9f88e5135293355311bb05b10762eb8b7ff6c8e1ac7103cfb218fa85243c  assets/deskpal/spiffs_image/deskpal.pak

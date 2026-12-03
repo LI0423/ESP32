@@ -482,8 +482,15 @@ static void test_hud_anchors_unchanged(void)
         assert(deskpal_sprite_palette((deskpal_sprite_id_t)id) != NULL);
     }
     assert(deskpal_sprite_data(DESKPAL_SPRITE_BABY) != deskpal_sprite_data(DESKPAL_SPRITE_ADULT));
-    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_ADULT));
-    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_BABY) == DESKPAL_STORY_PALETTE_LEN);
+    /* Potted orange baby keeps the timer palette. Child/teen/adult share the story palette. */
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_BLINK) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_CURIOUS) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_HAPPY2) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_BABY) == DESKPAL_PALETTE_LEN);
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_CHILD) == deskpal_sprite_palette(DESKPAL_SPRITE_ADULT));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_TEEN) == deskpal_sprite_palette(DESKPAL_SPRITE_ADULT));
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_ADULT) == DESKPAL_STORY_PALETTE_LEN);
     assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_FOCUS) == DESKPAL_PALETTE_LEN);
     assert(deskpal_sick_pill != NULL);
     assert(deskpal_hungry_rice != NULL);

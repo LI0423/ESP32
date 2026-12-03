@@ -140,16 +140,12 @@ const uint16_t *deskpal_sprite_palette(deskpal_sprite_id_t id)
     case DESKPAL_SPRITE_HUNGRY_2:
     case DESKPAL_SPRITE_SICK_2:
         return s_vitality_palette;
-    case DESKPAL_SPRITE_BABY:
     case DESKPAL_SPRITE_CHILD:
     case DESKPAL_SPRITE_TEEN:
     case DESKPAL_SPRITE_ADULT:
-    case DESKPAL_SPRITE_BABY_BLINK:
     case DESKPAL_SPRITE_CHILD_BLINK:
     case DESKPAL_SPRITE_TEEN_BLINK:
     case DESKPAL_SPRITE_ADULT_BLINK:
-    case DESKPAL_SPRITE_BABY_CURIOUS:
-    case DESKPAL_SPRITE_BABY_HAPPY2:
     case DESKPAL_SPRITE_ACC_UMBRELLA:
         return s_story_palette;
     default:

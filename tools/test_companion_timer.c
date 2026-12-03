@@ -476,7 +476,7 @@ static void test_hud_anchors_unchanged(void)
     assert(DESKPAL_STREAK_CY - DESKPAL_FONT_H / 2 == 16);
     assert(DESKPAL_STREAK_X + 4 * DESKPAL_FONT_W == 42);
 
-    assert(DESKPAL_SPRITE_COUNT == 49 + 29 + 29);
+    assert(DESKPAL_SPRITE_COUNT == 49 + 29 + 29 + 4);
     for (int id = 0; id < DESKPAL_SPRITE_COUNT; id++) {
         assert(deskpal_sprite_data((deskpal_sprite_id_t)id) != NULL);
         assert(deskpal_sprite_palette((deskpal_sprite_id_t)id) != NULL);

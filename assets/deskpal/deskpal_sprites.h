@@ -168,6 +168,10 @@ typedef enum {
     DESKPAL_SPRITE_TEEN_ACTION_PLAY_2,
     DESKPAL_SPRITE_TEEN_ACTION_CLEAN,
     DESKPAL_SPRITE_TEEN_ACTION_CLEAN_2,
+    DESKPAL_SPRITE_EAT_0,
+    DESKPAL_SPRITE_EAT_1,
+    DESKPAL_SPRITE_EAT_2,
+    DESKPAL_SPRITE_EAT_3,
     DESKPAL_SPRITE_COUNT
 } deskpal_sprite_id_t;
 
@@ -268,6 +272,10 @@ extern const uint8_t deskpal_prop_books[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
 extern const uint8_t deskpal_prop_teacup[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
 extern const uint8_t deskpal_prop_daisy[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
 extern const uint8_t deskpal_prop_lantern[DESKPAL_PILL_SIZE * DESKPAL_PILL_SIZE];
+extern const uint8_t deskpal_sprite_eat_0[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_eat_1[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_eat_2[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
+extern const uint8_t deskpal_sprite_eat_3[DESKPAL_CHAR_W * DESKPAL_CHAR_H];
 const uint8_t *deskpal_sprite_data(deskpal_sprite_id_t id);
 const uint16_t *deskpal_sprite_palette(deskpal_sprite_id_t id);
 int deskpal_sprite_palette_len(deskpal_sprite_id_t id);

@@ -83,6 +83,10 @@ SPRITES = [
     ("deskpal_sprite_baby_happy2", "pet-v2/deskpal-pet-baby-pot-happy-128.png", "timer"),
     ("deskpal_sprite_gaze", "pet-v2/deskpal-pet-adult-gaze-128.png", "yearring"),
     ("deskpal_sprite_acc_umbrella", "pet-v2/deskpal-acc-leaf-umbrella-128.png", "story"),
+    ("deskpal_sprite_eat_0", "pet-v2/eating/feed-eating-frame-0.png", "timer"),
+    ("deskpal_sprite_eat_1", "pet-v2/eating/feed-eating-frame-1.png", "timer"),
+    ("deskpal_sprite_eat_2", "pet-v2/eating/feed-eating-frame-2.png", "timer"),
+    ("deskpal_sprite_eat_3", "pet-v2/eating/feed-eating-frame-3.png", "timer"),
 ]
 
 # Child and teen loop frames. Adult uses the slots above, which point at
@@ -250,6 +254,32 @@ def format_sprite(name: str, indices: list[int], size: int = SPRITE) -> str:
     return "\n".join(lines) + "\n"
 
 
+def palette_entries(png: str, n: int) -> list[tuple[int, int, int]]:
+    source = Image.open(ASSETS / png)
+    raw = source.getpalette() or []
+    out = []
+    for i in range(n):
+        chunk = raw[i * 3 : i * 3 + 3]
+        out.append(tuple(chunk) if len(chunk) == 3 else (0, 0, 0))
+    return out
+
+
+def remap_to_palette(png: str, indices: list[int], target: list[int]) -> list[int]:
+    n = len(target)
+    src = palette_entries(png, n)
+    tgt = [(((v >> 11) & 0x1F) << 3, ((v >> 5) & 0x3F) << 2, (v & 0x1F) << 3)
+           for v in target]
+    mapping = []
+    for i in range(n):
+        if i == TRANSPARENT:
+            mapping.append(TRANSPARENT)
+            continue
+        best = min(range(n),
+                   key=lambda j: sum((src[i][k] - tgt[j][k]) ** 2 for k in range(3)))
+        mapping.append(best)
+    return [mapping[i] for i in indices]
+
+
 def render() -> str:
     timer_palette = load_palette(PALETTE_SOURCE["timer"])
     vitality_palette = load_palette(PALETTE_SOURCE["vitality"])
@@ -290,11 +320,9 @@ def render() -> str:
             if [rgb565(color) for color in colors] != story_palette:
                 raise SystemExit(f"{png}: palette differs from {PALETTE_SOURCE['story']}")
         else:
-            source = Image.open(ASSETS / png)
-            raw = source.getpalette() or []
-            colors = [tuple(raw[i * 3 : i * 3 + 3]) for i in range(PALETTE_LEN)]
+            colors = palette_entries(png, PALETTE_LEN)
             if [rgb565(color) for color in colors] != timer_palette:
-                raise SystemExit(f"{png}: palette differs from {PALETTE_SOURCE['timer']}")
+                indices = remap_to_palette(png, indices, timer_palette)
         parts.append(format_sprite(name, indices))
         parts.append("\n")
 

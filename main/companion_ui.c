@@ -1079,6 +1079,120 @@ static deskpal_sprite_id_t resolve_accessory_sprite(const companion_state_t *sta
     return acc;
 }
 
+/* Adult loop slots already hold deskpal-pet-adult-*. Child and teen use their own frames. */
+static deskpal_sprite_id_t stage_loop_sprite(uint8_t stage, deskpal_sprite_id_t id)
+{
+    static const deskpal_sprite_id_t adult_ids[] = {
+        DESKPAL_SPRITE_FOCUS, DESKPAL_SPRITE_FOCUS_BLINK,
+        DESKPAL_SPRITE_HUNGRY, DESKPAL_SPRITE_HUNGRY_2,
+        DESKPAL_SPRITE_SICK, DESKPAL_SPRITE_SICK_2,
+        DESKPAL_SPRITE_GAZE,
+        DESKPAL_SPRITE_WALK_LEFT, DESKPAL_SPRITE_WALK_RIGHT,
+        DESKPAL_SPRITE_YAWN, DESKPAL_SPRITE_PEEK,
+        DESKPAL_SPRITE_ENERGETIC, DESKPAL_SPRITE_ENERGETIC_2,
+        DESKPAL_SPRITE_SLEEP, DESKPAL_SPRITE_SLEEP_2,
+        DESKPAL_SPRITE_BORED, DESKPAL_SPRITE_BORED_2,
+        DESKPAL_SPRITE_DIRTY, DESKPAL_SPRITE_DIRTY_2,
+        DESKPAL_SPRITE_OVERFED, DESKPAL_SPRITE_OVERFED_2,
+        DESKPAL_SPRITE_ACTION_FEED, DESKPAL_SPRITE_ACTION_FEED_2,
+        DESKPAL_SPRITE_ACTION_MEDICINE, DESKPAL_SPRITE_ACTION_MEDICINE_2,
+        DESKPAL_SPRITE_ACTION_PLAY, DESKPAL_SPRITE_ACTION_PLAY_2,
+        DESKPAL_SPRITE_ACTION_CLEAN, DESKPAL_SPRITE_ACTION_CLEAN_2,
+    };
+    static const deskpal_sprite_id_t child_ids[] = {
+        DESKPAL_SPRITE_CHILD_FOCUS, DESKPAL_SPRITE_CHILD_FOCUS_BLINK,
+        DESKPAL_SPRITE_CHILD_HUNGRY, DESKPAL_SPRITE_CHILD_HUNGRY_2,
+        DESKPAL_SPRITE_CHILD_SICK, DESKPAL_SPRITE_CHILD_SICK_2,
+        DESKPAL_SPRITE_CHILD_GAZE,
+        DESKPAL_SPRITE_CHILD_WALK_LEFT, DESKPAL_SPRITE_CHILD_WALK_RIGHT,
+        DESKPAL_SPRITE_CHILD_YAWN, DESKPAL_SPRITE_CHILD_PEEK,
+        DESKPAL_SPRITE_CHILD_ENERGETIC, DESKPAL_SPRITE_CHILD_ENERGETIC_2,
+        DESKPAL_SPRITE_CHILD_SLEEP_FACE, DESKPAL_SPRITE_CHILD_SLEEP_FACE_2,
+        DESKPAL_SPRITE_CHILD_BORED, DESKPAL_SPRITE_CHILD_BORED_2,
+        DESKPAL_SPRITE_CHILD_DIRTY, DESKPAL_SPRITE_CHILD_DIRTY_2,
+        DESKPAL_SPRITE_CHILD_OVERFED, DESKPAL_SPRITE_CHILD_OVERFED_2,
+        DESKPAL_SPRITE_CHILD_ACTION_FEED, DESKPAL_SPRITE_CHILD_ACTION_FEED_2,
+        DESKPAL_SPRITE_CHILD_ACTION_MEDICINE, DESKPAL_SPRITE_CHILD_ACTION_MEDICINE_2,
+        DESKPAL_SPRITE_CHILD_ACTION_PLAY, DESKPAL_SPRITE_CHILD_ACTION_PLAY_2,
+        DESKPAL_SPRITE_CHILD_ACTION_CLEAN, DESKPAL_SPRITE_CHILD_ACTION_CLEAN_2,
+    };
+    static const deskpal_sprite_id_t teen_ids[] = {
+        DESKPAL_SPRITE_TEEN_FOCUS, DESKPAL_SPRITE_TEEN_FOCUS_BLINK,
+        DESKPAL_SPRITE_TEEN_HUNGRY, DESKPAL_SPRITE_TEEN_HUNGRY_2,
+        DESKPAL_SPRITE_TEEN_SICK, DESKPAL_SPRITE_TEEN_SICK_2,
+        DESKPAL_SPRITE_TEEN_GAZE,
+        DESKPAL_SPRITE_TEEN_WALK_LEFT, DESKPAL_SPRITE_TEEN_WALK_RIGHT,
+        DESKPAL_SPRITE_TEEN_YAWN, DESKPAL_SPRITE_TEEN_PEEK,
+        DESKPAL_SPRITE_TEEN_ENERGETIC, DESKPAL_SPRITE_TEEN_ENERGETIC_2,
+        DESKPAL_SPRITE_TEEN_SLEEP_FACE, DESKPAL_SPRITE_TEEN_SLEEP_FACE_2,
+        DESKPAL_SPRITE_TEEN_BORED, DESKPAL_SPRITE_TEEN_BORED_2,
+        DESKPAL_SPRITE_TEEN_DIRTY, DESKPAL_SPRITE_TEEN_DIRTY_2,
+        DESKPAL_SPRITE_TEEN_OVERFED, DESKPAL_SPRITE_TEEN_OVERFED_2,
+        DESKPAL_SPRITE_TEEN_ACTION_FEED, DESKPAL_SPRITE_TEEN_ACTION_FEED_2,
+        DESKPAL_SPRITE_TEEN_ACTION_MEDICINE, DESKPAL_SPRITE_TEEN_ACTION_MEDICINE_2,
+        DESKPAL_SPRITE_TEEN_ACTION_PLAY, DESKPAL_SPRITE_TEEN_ACTION_PLAY_2,
+        DESKPAL_SPRITE_TEEN_ACTION_CLEAN, DESKPAL_SPRITE_TEEN_ACTION_CLEAN_2,
+    };
+    const deskpal_sprite_id_t *table = NULL;
+    if (stage == COMPANION_PET_STAGE_CHILD) table = child_ids;
+    else if (stage == COMPANION_PET_STAGE_TEEN) table = teen_ids;
+    else if (stage == COMPANION_PET_STAGE_BABY) {
+        for (size_t i = 0; i < sizeof(adult_ids) / sizeof(adult_ids[0]); i++) {
+            if (adult_ids[i] != id) continue;
+            if (id == DESKPAL_SPRITE_FOCUS_BLINK || id == DESKPAL_SPRITE_HUNGRY_2 ||
+                id == DESKPAL_SPRITE_SICK_2 || id == DESKPAL_SPRITE_SLEEP ||
+                id == DESKPAL_SPRITE_SLEEP_2)
+                return DESKPAL_SPRITE_BABY_BLINK;
+            return DESKPAL_SPRITE_BABY;
+        }
+        return id;
+    }
+    if (!table) return id;
+    for (size_t i = 0; i < sizeof(adult_ids) / sizeof(adult_ids[0]); i++) {
+        if (adult_ids[i] == id) return table[i];
+    }
+    return id;
+}
+
+static bool is_yearring_loop(deskpal_sprite_id_t id)
+{
+    if (id >= DESKPAL_SPRITE_CHILD_FOCUS && id < DESKPAL_SPRITE_COUNT) return true;
+    switch (id) {
+    case DESKPAL_SPRITE_FOCUS:
+    case DESKPAL_SPRITE_FOCUS_BLINK:
+    case DESKPAL_SPRITE_HUNGRY:
+    case DESKPAL_SPRITE_HUNGRY_2:
+    case DESKPAL_SPRITE_SICK:
+    case DESKPAL_SPRITE_SICK_2:
+    case DESKPAL_SPRITE_GAZE:
+    case DESKPAL_SPRITE_WALK_LEFT:
+    case DESKPAL_SPRITE_WALK_RIGHT:
+    case DESKPAL_SPRITE_YAWN:
+    case DESKPAL_SPRITE_PEEK:
+    case DESKPAL_SPRITE_ENERGETIC:
+    case DESKPAL_SPRITE_ENERGETIC_2:
+    case DESKPAL_SPRITE_SLEEP:
+    case DESKPAL_SPRITE_SLEEP_2:
+    case DESKPAL_SPRITE_BORED:
+    case DESKPAL_SPRITE_BORED_2:
+    case DESKPAL_SPRITE_DIRTY:
+    case DESKPAL_SPRITE_DIRTY_2:
+    case DESKPAL_SPRITE_OVERFED:
+    case DESKPAL_SPRITE_OVERFED_2:
+    case DESKPAL_SPRITE_ACTION_FEED:
+    case DESKPAL_SPRITE_ACTION_FEED_2:
+    case DESKPAL_SPRITE_ACTION_MEDICINE:
+    case DESKPAL_SPRITE_ACTION_MEDICINE_2:
+    case DESKPAL_SPRITE_ACTION_PLAY:
+    case DESKPAL_SPRITE_ACTION_PLAY_2:
+    case DESKPAL_SPRITE_ACTION_CLEAN:
+    case DESKPAL_SPRITE_ACTION_CLEAN_2:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void draw_character(const companion_state_t *state, uint32_t tick10)
 {
     if (!state) return;
@@ -1094,7 +1208,7 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
      * 8. Hunger -> hungry expression
      * 9. Low mood in companion/break -> bored/lonely expression
      * 10. Companion/break default -> current growth-stage body
-     * 11. Focus/celebrate -> timer expression
+     * 11. Focus -> stage year-ring focus; celebrate -> stage year-ring body
      */
     /* Natural autonomous blink (~every 3.6s, occasional double-blink) & 2-frame action loops. */
     uint32_t bm = tick10 % 38u;
@@ -1105,9 +1219,11 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
 
     deskpal_sprite_id_t id = phase_sprite(state->phase);
     bool is_baby = (state->pet.stage == COMPANION_PET_STAGE_BABY);
-    if (is_baby && state->phase != COMPANION_PHASE_FOCUS) {
-        /* Potted Baby Sprout always stays inside its terracotta pot! */
-        if (state->phase == COMPANION_PHASE_STANDBY) {
+    if (is_baby) {
+        /* Potted orange baby, including focus, hungry, and sick. */
+        if (state->phase == COMPANION_PHASE_FOCUS) {
+            id = blink ? DESKPAL_SPRITE_BABY_BLINK : DESKPAL_SPRITE_BABY;
+        } else if (state->phase == COMPANION_PHASE_STANDBY) {
             id = DESKPAL_SPRITE_BABY_BLINK;
         } else if (state->pet_action_seconds > 0 &&
                    state->pet_action_result == COMPANION_PET_ACTION_OK) {
@@ -1159,7 +1275,9 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
                (state->lonely || state->pet.mood < 45)) {
         id = mood_f2 ? DESKPAL_SPRITE_BORED_2 : DESKPAL_SPRITE_BORED;
     } else if (state->phase == COMPANION_PHASE_BREAK ||
-               state->phase == COMPANION_PHASE_COMPANION) {
+               state->phase == COMPANION_PHASE_COMPANION ||
+               state->phase == COMPANION_PHASE_CELEBRATE) {
+        /* Celebrate stays on the stage year-ring. deskpal-char-complete is not selected. */
         id = stage_sprite(state->pet.stage, blink);
     } else if (state->phase == COMPANION_PHASE_FOCUS) {
         id = blink ? DESKPAL_SPRITE_FOCUS_BLINK : DESKPAL_SPRITE_FOCUS;
@@ -1224,8 +1342,9 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
         }
     }
 
+    deskpal_sprite_id_t draw_id = stage_loop_sprite(state->pet.stage, id);
     int st_pct = stage_scale_pct(state->pet.stage);
-    int base_scale = is_stage_native_sprite(id) ? 100 : st_pct;
+    int base_scale = (is_stage_native_sprite(draw_id) || is_yearring_loop(draw_id)) ? 100 : st_pct;
     int final_sx = (base_scale * squash_x * vig_zoom + 5000) / 10000;
     int final_sy = (base_scale * squash_y * vig_zoom + 5000) / 10000;
 
@@ -1242,9 +1361,9 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
                          srx, sry, shadow_col);
     }
 
-    const uint8_t *sprite = deskpal_sprite_data(id);
-    const uint16_t *palette = deskpal_sprite_palette(id);
-    int pal_len = deskpal_sprite_palette_len(id);
+    const uint8_t *sprite = deskpal_sprite_data(draw_id);
+    const uint16_t *palette = deskpal_sprite_palette(draw_id);
+    int pal_len = deskpal_sprite_palette_len(draw_id);
     if (!sprite || !palette) return;
     int anchor_cx = DESKPAL_CHAR_X + DESKPAL_CHAR_W / 2 + dx;
     int anchor_by = DESKPAL_CHAR_Y + DESKPAL_CHAR_H + dy + 3;
@@ -1256,7 +1375,7 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
         lcd_draw_arc(anchor_cx, DESKPAL_CHAR_Y + 68 + dy, hr, 0, 359, halo);
     }
 
-    if (is_baby_potted_sprite(id)) {
+    if (is_baby_potted_sprite(draw_id)) {
         blit_baby_potted_sprite(DESKPAL_CHAR_X, DESKPAL_CHAR_Y + 3,
                                 dx, dy, sprite, palette, pal_len);
     } else {

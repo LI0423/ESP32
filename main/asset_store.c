@@ -28,6 +28,8 @@ typedef struct __attribute__((packed)) {
 static uint16_t s_timer_palette[DESKPAL_PALETTE_LEN];
 static uint16_t s_vitality_palette[DESKPAL_PALETTE_LEN];
 static uint16_t s_story_palette[DESKPAL_STORY_PALETTE_LEN];
+static uint16_t s_yearring_palette[DESKPAL_YEARRING_PALETTE_LEN];
+static uint8_t s_groups[160];
 static uint16_t s_bg_palettes[DESKPAL_BG_ID_COUNT][DESKPAL_STORY_PALETTE_LEN];
 static uint8_t *s_sprites_buf;
 static uint8_t *s_badges_buf;
@@ -60,8 +62,8 @@ esp_err_t deskpal_assets_init(void)
 
     deskpal_pak_header_t hdr = {0};
     if (fread(&hdr, 1, sizeof(hdr), f) != sizeof(hdr) ||
-        memcmp(hdr.magic, "DPK2", 4) != 0 || hdr.version != 2 ||
-        hdr.sprite_count == 0 || hdr.sprite_count > 128 ||
+        memcmp(hdr.magic, "DPK3", 4) != 0 || hdr.version != 3 ||
+        hdr.sprite_count == 0 || hdr.sprite_count > 160 ||
         hdr.badge_count == 0 || hdr.badge_count > 64 ||
         hdr.bg_count != DESKPAL_BG_ID_COUNT) {
         ESP_LOGE(TAG, "invalid deskpal.pak v2 header");
@@ -72,12 +74,14 @@ esp_err_t deskpal_assets_init(void)
     bool pal_ok =
         fread(s_timer_palette, sizeof(uint16_t), DESKPAL_PALETTE_LEN, f) == DESKPAL_PALETTE_LEN &&
         fread(s_vitality_palette, sizeof(uint16_t), DESKPAL_PALETTE_LEN, f) == DESKPAL_PALETTE_LEN &&
-        fread(s_story_palette, sizeof(uint16_t), DESKPAL_STORY_PALETTE_LEN, f) == DESKPAL_STORY_PALETTE_LEN;
+        fread(s_story_palette, sizeof(uint16_t), DESKPAL_STORY_PALETTE_LEN, f) == DESKPAL_STORY_PALETTE_LEN &&
+        fread(s_yearring_palette, sizeof(uint16_t), DESKPAL_YEARRING_PALETTE_LEN, f) ==
+            DESKPAL_YEARRING_PALETTE_LEN;
     for (uint32_t i = 0; pal_ok && i < hdr.bg_count; i++) {
         pal_ok = fread(s_bg_palettes[i], sizeof(uint16_t), DESKPAL_STORY_PALETTE_LEN, f) ==
                  DESKPAL_STORY_PALETTE_LEN;
     }
-    if (!pal_ok) {
+    if (!pal_ok || fread(s_groups, 1, hdr.sprite_count, f) != hdr.sprite_count) {
         ESP_LOGE(TAG, "failed reading palettes");
         fclose(f);
         return ESP_ERR_INVALID_SIZE;
@@ -134,30 +138,23 @@ const uint8_t *deskpal_sprite_data(deskpal_sprite_id_t id)
 
 const uint16_t *deskpal_sprite_palette(deskpal_sprite_id_t id)
 {
-    switch (id) {
-    case DESKPAL_SPRITE_HUNGRY:
-    case DESKPAL_SPRITE_SICK:
-    case DESKPAL_SPRITE_HUNGRY_2:
-    case DESKPAL_SPRITE_SICK_2:
-        return s_vitality_palette;
-    case DESKPAL_SPRITE_CHILD:
-    case DESKPAL_SPRITE_TEEN:
-    case DESKPAL_SPRITE_ADULT:
-    case DESKPAL_SPRITE_CHILD_BLINK:
-    case DESKPAL_SPRITE_TEEN_BLINK:
-    case DESKPAL_SPRITE_ADULT_BLINK:
-    case DESKPAL_SPRITE_ACC_UMBRELLA:
-        return s_story_palette;
-    default:
-        return s_timer_palette;
+    uint32_t idx = (uint32_t)id;
+    uint8_t group = DESKPAL_PAL_GROUP_TIMER;
+    if (s_sprite_count > 0 && idx < s_sprite_count) group = s_groups[idx];
+    switch (group) {
+    case DESKPAL_PAL_GROUP_VITALITY: return s_vitality_palette;
+    case DESKPAL_PAL_GROUP_STORY: return s_story_palette;
+    case DESKPAL_PAL_GROUP_YEARRING: return s_yearring_palette;
+    default: return s_timer_palette;
     }
 }
 
 int deskpal_sprite_palette_len(deskpal_sprite_id_t id)
 {
-    return deskpal_sprite_palette(id) == s_story_palette
-               ? DESKPAL_STORY_PALETTE_LEN
-               : DESKPAL_PALETTE_LEN;
+    const uint16_t *palette = deskpal_sprite_palette(id);
+    if (palette == s_story_palette || palette == s_yearring_palette)
+        return DESKPAL_STORY_PALETTE_LEN;
+    return DESKPAL_PALETTE_LEN;
 }
 
 const uint8_t *deskpal_badge_data(deskpal_badge_id_t id)

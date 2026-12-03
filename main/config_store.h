@@ -15,18 +15,46 @@ extern "C" {
 #define COMPANION_WIFI_PASS_MAX  64
 #define COMPANION_URL_MAX        256
 #define COMPANION_ADMIN_TOKEN_MAX 64
-#define COMPANION_PET_STORE_VERSION 2
-/* Version byte + 55-byte payload = 56 bytes: 3 BLOB_DATA span entries + 1 index. */
-#define COMPANION_PET_WIRE_SIZE 55u
+#define COMPANION_PET_NAME_MAX   16
+#define COMPANION_LEGACY_LOG_MAX 160
+#define COMPANION_WEATHER_CITY_MAX 24
+#define COMPANION_WEATHER_COORD_MAX 16
+#define COMPANION_PET_STORE_VERSION 3
+#define COMPANION_PET_V2_STORE_VERSION 2
+#define COMPANION_PET_V2_WIRE_SIZE 55u
+#define COMPANION_PET_V2_STORE_SIZE (COMPANION_PET_V2_WIRE_SIZE + 1u)
+/* Version byte + 73-byte payload = 74 bytes (55B v2 + 18B Phase 2 tail). */
+#define COMPANION_PET_WIRE_SIZE 73u
 #define COMPANION_PET_STORE_SIZE (COMPANION_PET_WIRE_SIZE + 1u)
+
+typedef enum {
+    COMPANION_ACC_AUTO = 0,
+    COMPANION_ACC_NONE,
+    COMPANION_ACC_GLASSES,
+    COMPANION_ACC_CHEF,
+    COMPANION_ACC_NIGHTCAP,
+    COMPANION_ACC_BOW,
+    COMPANION_ACC_CROWN,
+    COMPANION_ACC_SHADES,
+    COMPANION_ACC_COUNT
+} companion_accessory_t;
 
 typedef struct {
     char wifi_ssid[COMPANION_SSID_MAX + 1];
     char wifi_password[COMPANION_WIFI_PASS_MAX + 1];
     char ota_url[COMPANION_URL_MAX + 1];
     char admin_token[COMPANION_ADMIN_TOKEN_MAX + 1];
+    char pet_name[COMPANION_PET_NAME_MAX + 1];
+    char legacy_log[COMPANION_LEGACY_LOG_MAX + 1];
+    char weather_city[COMPANION_WEATHER_CITY_MAX + 1];
+    char weather_lat[COMPANION_WEATHER_COORD_MAX + 1];
+    char weather_lon[COMPANION_WEATHER_COORD_MAX + 1];
     uint8_t brightness;
     uint8_t daily_goal;
+    uint8_t wake_hour;
+    uint8_t sleep_hour;
+    uint8_t accessory;
+    uint8_t generation;
 } companion_config_t;
 
 typedef struct {
@@ -57,6 +85,11 @@ esp_err_t companion_config_set(const companion_config_t *config);
 esp_err_t companion_config_set_wifi(const char *ssid, const char *password, bool clear_password);
 esp_err_t companion_config_set_brightness(uint8_t brightness);
 esp_err_t companion_config_set_daily_goal(uint8_t daily_goal);
+esp_err_t companion_config_set_schedule(uint8_t wake_hour, uint8_t sleep_hour);
+esp_err_t companion_config_set_accessory(uint8_t accessory);
+esp_err_t companion_config_set_pet_name(const char *pet_name);
+esp_err_t companion_config_set_weather(const char *city, const char *lat, const char *lon);
+esp_err_t companion_config_record_legacy(const char *summary_entry);
 esp_err_t companion_config_validate(const companion_config_t *config);
 bool companion_config_has_wifi(void);
 bool companion_config_url_valid(const char *url);

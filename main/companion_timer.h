@@ -12,6 +12,7 @@ typedef enum {
     COMPANION_PHASE_CELEBRATE,
     COMPANION_PHASE_BREAK,
     COMPANION_PHASE_STANDBY,
+    COMPANION_PHASE_COMPANION,
 } companion_phase_t;
 
 typedef struct {
@@ -21,11 +22,14 @@ typedef struct {
     uint32_t focus_seconds;
     uint32_t break_seconds;
     uint32_t celebrate_seconds;
+    bool continuous_focus;       /* true: BREAK loops into next FOCUS; false: returns to COMPANION */
 } companion_timer_t;
 
 void companion_timer_reset(companion_timer_t *timer);
+void companion_timer_enter_companion(companion_timer_t *timer);
 void companion_timer_enter_standby(companion_timer_t *timer);
 void companion_timer_start_focus(companion_timer_t *timer);
+void companion_timer_start_focus_mode(companion_timer_t *timer, bool continuous);
 void companion_timer_restore(companion_timer_t *timer, companion_phase_t phase,
                              uint32_t remaining_seconds, uint32_t completed_sessions);
 void companion_timer_advance(companion_timer_t *timer, uint32_t elapsed_seconds);

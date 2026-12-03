@@ -27,10 +27,6 @@ menu "Desktop Companion"
         bool "Allow plaintext HTTP OTA (development only)"
         default n
 
-    config COMPANION_AP_PASSWORD
-        string "Setup AP password"
-        default "deskpal1"
-
     config PAD_DEFAULT_BRIGHTNESS
         int "Default backlight brightness percent"
         default 75

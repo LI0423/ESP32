@@ -9,6 +9,8 @@ endif()
 idf_component_register(
     SRCS
         "app_main.c"
+        "asset_store.c"
+        "ble_transport.c"
         "companion_model.c"
         "companion_pet.c"
         "companion_progress.c"
@@ -17,15 +19,17 @@ idf_component_register(
         "companion_timer.c"
         "companion_ui.c"
         "config_store.c"
+        "deskpal_service.c"
         "lcd.c"
         "network.c"
         "ota.c"
         "provisioning.c"
-        "../assets/deskpal/deskpal_sprites.c"
+        "weather.c"
     INCLUDE_DIRS
         "."
         "../assets/deskpal"
     REQUIRES
+        bt
         app_update
         driver
         esp_event
@@ -39,6 +43,8 @@ idf_component_register(
         esp_wifi
         json
         mbedtls
-        mdns
         nvs_flash
+        spiffs
 )
+
+spiffs_create_partition_image(assets ../assets/deskpal/spiffs_image FLASH_IN_PROJECT)

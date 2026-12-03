@@ -18,10 +18,17 @@ static bool s_work_hours_override;
 static int32_t s_day_key;
 static companion_progress_t s_progress;
 static companion_pet_t s_pet;
+static companion_notice_t s_notice;
+static uint8_t s_notice_seconds;
 static bool s_brightness_dirty;
 static bool s_persist_request;
 static uint8_t s_last_brightness = 255;
 static uint8_t s_configured_brightness = 75;
+static uint8_t s_accessory = 0;
+static companion_weather_t s_live_weather = COMPANION_WEATHER_CLEAR;
+static int8_t s_live_temp_c = -128;
+static bool s_live_weather_valid = false;
+static uint8_t s_weather_override = 0;
 
 static bool local_now(struct tm *out, int64_t *epoch_out)
 {
@@ -52,12 +59,36 @@ static void sync_state_locked(void)
     s_state.daily_goal = s_progress.goal;
     s_state.streak = s_progress.streak;
     s_state.standby = s_timer.phase == COMPANION_PHASE_STANDBY;
+    s_state.continuous_focus = s_timer.continuous_focus;
     s_state.work_hours_override = s_work_hours_override;
     s_state.day_key = s_day_key;
     s_state.standby_until_epoch = s_standby_until_epoch;
     s_state.missed_day = s_progress.missed_day;
     s_state.vitality = companion_pet_vitality(&s_pet);
+    s_state.lonely = companion_pet_is_lonely(&s_pet, s_state.time_valid, (int64_t)time(NULL));
+    s_state.energetic = companion_pet_is_energetic(&s_pet);
     s_state.pet = s_pet;
+    s_state.notice = s_notice;
+    s_state.notice_seconds = s_notice_seconds;
+    s_state.accessory = s_accessory;
+    s_state.weather_override = s_weather_override;
+    if (s_weather_override >= 1u && s_weather_override <= 4u) {
+        s_state.weather = (companion_weather_t)(s_weather_override - 1u);
+        s_state.weather_valid = true;
+    } else {
+        s_state.weather = s_live_weather_valid ? s_live_weather : COMPANION_WEATHER_CLEAR;
+        s_state.weather_valid = s_live_weather_valid;
+    }
+    s_state.weather_temp_c = s_live_temp_c;
+}
+
+/* Higher-priority notices replace lower ones; the same notice refreshes time. */
+static void set_notice_locked(companion_notice_t notice)
+{
+    if (notice == COMPANION_NOTICE_NONE) return;
+    if (notice < s_notice && s_notice_seconds > 0) return;
+    s_notice = notice;
+    s_notice_seconds = (notice == COMPANION_NOTICE_LEVEL_UP) ? 5 : 3;
 }
 
 static void mark_brightness_locked(void)
@@ -120,6 +151,15 @@ static void rollover_today_locked(bool time_valid)
         s_persist_request = true;
 }
 
+static void enter_companion_locked(bool manual)
+{
+    companion_timer_enter_companion(&s_timer);
+    s_standby_until_epoch = 0;
+    s_work_hours_override = manual;
+    sync_state_locked();
+    mark_brightness_locked();
+}
+
 static void enter_standby_locked(void)
 {
     companion_timer_enter_standby(&s_timer);
@@ -128,9 +168,9 @@ static void enter_standby_locked(void)
     mark_brightness_locked();
 }
 
-static void start_focus_locked(bool manual)
+static void start_focus_locked(bool manual, bool continuous)
 {
-    companion_timer_start_focus(&s_timer);
+    companion_timer_start_focus_mode(&s_timer, continuous);
     s_standby_until_epoch = 0;
     /*
      * Manual start always sets override so a later NTP sync into night hours
@@ -162,7 +202,7 @@ static void apply_schedule_locked(void)
     if (in_standby) {
         if (companion_should_auto_resume(true, minute, true, s_work_hours_override,
                                          now, s_standby_until_epoch)) {
-            start_focus_locked(false);
+            enter_companion_locked(false);
         }
         return;
     }
@@ -186,6 +226,8 @@ void companion_model_init(const companion_timer_t *timer)
     s_day_key = 0;
     companion_progress_reset(&s_progress);
     companion_pet_reset(&s_pet);
+    s_notice = COMPANION_NOTICE_NONE;
+    s_notice_seconds = 0;
     s_brightness_dirty = true;
     s_last_brightness = 255;
     sync_state_locked();
@@ -209,11 +251,14 @@ bool companion_model_tick(uint32_t elapsed_seconds)
     bool met_before = s_progress.goal_met_today;
     bool missed_before = s_progress.missed_day;
     uint8_t action_seconds_before = s_state.pet_action_seconds;
+    bool sick_before = s_pet.sick;
+    uint8_t stage_before = s_pet.stage;
 
     rollover_today_locked(s_state.time_valid);
     apply_schedule_locked();
     uint32_t completed_before = s_timer.completed_sessions;
-    if (s_timer.phase != COMPANION_PHASE_STANDBY)
+    if (s_timer.phase != COMPANION_PHASE_STANDBY &&
+        s_timer.phase != COMPANION_PHASE_COMPANION)
         companion_timer_advance(&s_timer, elapsed_seconds);
 
     bool pet_changed = false;
@@ -222,11 +267,32 @@ bool companion_model_tick(uint32_t elapsed_seconds)
     }
     if (s_timer.completed_sessions > completed_before) {
         uint32_t earned = s_timer.completed_sessions - completed_before;
-        while (earned-- > 0) companion_pet_on_focus_completed(&s_pet);
+        uint32_t focus_before = s_pet.focus_count;
+        bool energetic = false;
+        struct tm local = {0};
+        int64_t now_epoch = 0;
+        bool has_now = s_state.time_valid && local_now(&local, &now_epoch);
+        bool is_night = has_now && !companion_is_work_hours_minute(companion_local_minute_of_day(&local));
+        while (earned-- > 0) {
+            bool bonus_food = false;
+            energetic = companion_pet_on_focus_completed_ex(&s_pet, &bonus_food) || energetic;
+            if (is_night) companion_pet_note_night_focus(&s_pet);
+        }
+        if (has_now) companion_pet_note_interaction(&s_pet, true, now_epoch);
+        if (focus_before < s_pet.focus_count) {
+            if (s_pet.focus_count % 4u == 0)
+                set_notice_locked(COMPANION_NOTICE_MEDICINE_REWARD);
+            else if (energetic)
+                set_notice_locked(COMPANION_NOTICE_FOCUS_BONUS);
+            else
+                set_notice_locked(COMPANION_NOTICE_FOCUS_REWARD);
+        }
         pet_changed = true;
         s_persist_request = true;
     }
     if (pet_changed) s_persist_request = true;
+    if (sick_before && !s_pet.sick) set_notice_locked(COMPANION_NOTICE_CURED);
+    if (s_pet.stage > stage_before) set_notice_locked(COMPANION_NOTICE_LEVEL_UP);
 
     if (s_state.pet_action_seconds > 0) {
         s_state.pet_action_seconds--;
@@ -235,8 +301,18 @@ bool companion_model_tick(uint32_t elapsed_seconds)
             s_state.pet_action_result = COMPANION_PET_ACTION_OK;
         }
     }
+    if (s_notice_seconds > 0 && --s_notice_seconds == 0)
+        s_notice = COMPANION_NOTICE_NONE;
 
     sync_progress_count_locked();
+    if (!met_before && s_progress.goal_met_today) {
+        uint8_t st_before = s_pet.stage;
+        companion_pet_on_goal_met(&s_pet);
+        set_notice_locked(COMPANION_NOTICE_GOAL_MET);
+        if (s_pet.stage > st_before) set_notice_locked(COMPANION_NOTICE_LEVEL_UP);
+        pet_changed = true;
+        s_persist_request = true;
+    }
     sync_state_locked();
     update_clock_locked();
     mark_brightness_locked();
@@ -318,7 +394,8 @@ void companion_model_apply_boot_policy(bool time_valid, int64_t now_epoch, int64
             enter_standby_locked();
         break;
     case COMPANION_BOOT_FRESH_FOCUS:
-        start_focus_locked(false);
+        /* Stale save gap during work hours returns to companion mode rather than auto-farming focus. */
+        enter_companion_locked(false);
         break;
     case COMPANION_BOOT_ENTER_STANDBY:
         enter_standby_locked();
@@ -428,20 +505,27 @@ companion_pet_action_result_t companion_model_pet_action(companion_pet_action_t 
     if (!s_lock) return COMPANION_PET_ACTION_NO_TIME;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool pet_changed = false;
+    bool sick_before = s_pet.sick;
+    uint8_t stage_before = s_pet.stage;
+    uint16_t bond_before = s_pet.bond;
+    int64_t last_int_before = s_pet.last_interaction_epoch;
     int64_t now = (int64_t)time(NULL);
+    bool reunion = s_state.time_valid && last_int_before > 0 && now > last_int_before &&
+                   (now - last_int_before) >= (int64_t)COMPANION_PET_REUNION_SECONDS;
     if (s_state.time_valid)
         pet_changed = companion_pet_catch_up(&s_pet, s_state.standby, true, now);
 
     companion_pet_action_result_t result;
+    bool in_break = s_timer.phase == COMPANION_PHASE_BREAK;
     switch (action) {
     case COMPANION_PET_ACTION_FEED:
-        result = companion_pet_feed(&s_pet, s_state.time_valid, now);
+        result = companion_pet_feed_ex(&s_pet, s_state.time_valid, now, in_break);
         break;
     case COMPANION_PET_ACTION_MEDICINE:
         result = companion_pet_medicine(&s_pet, s_state.time_valid, now);
         break;
     case COMPANION_PET_ACTION_PLAY:
-        result = companion_pet_play(&s_pet, s_state.time_valid, now);
+        result = companion_pet_play_ex(&s_pet, s_state.time_valid, now, in_break);
         break;
     case COMPANION_PET_ACTION_CLEAN:
         result = companion_pet_clean(&s_pet, s_state.time_valid, now);
@@ -456,7 +540,19 @@ companion_pet_action_result_t companion_model_pet_action(companion_pet_action_t 
         s_state.pet_action_result = result;
         s_state.pet_action_seconds = 3;
         pet_changed = true;
+    } else if (result != COMPANION_PET_ACTION_NO_TIME) {
+        /* Gentle 2s rejection feedback on screen (head-shake + brief hint). */
+        s_state.pet_action = action;
+        s_state.pet_action_result = result;
+        s_state.pet_action_seconds = 2;
     }
+    if (result == COMPANION_PET_ACTION_OK) {
+        if (reunion) set_notice_locked(COMPANION_NOTICE_REUNION);
+        if ((s_pet.bond / 200u) > (bond_before / 200u))
+            set_notice_locked(COMPANION_NOTICE_BOND_UP);
+    }
+    if (sick_before && !s_pet.sick) set_notice_locked(COMPANION_NOTICE_CURED);
+    if (s_pet.stage > stage_before) set_notice_locked(COMPANION_NOTICE_LEVEL_UP);
     if (pet_changed) s_persist_request = true;
     sync_state_locked();
     xSemaphoreGive(s_lock);
@@ -471,6 +567,8 @@ void companion_model_set_daily_goal(uint32_t daily_goal)
     bool met_before = s_progress.goal_met_today;
     bool missed_before = s_progress.missed_day;
     companion_progress_set_goal(&s_progress, daily_goal);
+    if (!met_before && s_progress.goal_met_today)
+        set_notice_locked(COMPANION_NOTICE_GOAL_MET);
     sync_state_locked();
     note_progress_edit_locked(streak_before, met_before, missed_before);
     xSemaphoreGive(s_lock);
@@ -488,21 +586,39 @@ void companion_model_load_schedule(int32_t day_key, int64_t standby_until_epoch,
     xSemaphoreGive(s_lock);
 }
 
-void companion_model_start_fresh_focus(void)
+void companion_model_start_focus(bool continuous)
 {
     if (!s_lock) return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     /*
-     * Manual "start new focus" always begins a full focus cycle and sets
+     * Manual "start focus" always begins a full focus cycle and sets
      * work_hours_override so a schedule tick (or later NTP sync into night)
      * does not immediately bounce back into standby. Override clears at 08:00
      * or when the user chooses standby-until-morning.
      */
-    start_focus_locked(true);
+    start_focus_locked(true, continuous);
+    if (s_state.time_valid)
+        companion_pet_note_interaction(&s_pet, true, (int64_t)time(NULL));
+    sync_state_locked();
     s_persist_request = true;
     bool override = s_work_hours_override;
     xSemaphoreGive(s_lock);
-    ESP_LOGI(TAG, "manual fresh focus (override=%d)", (int)override);
+    ESP_LOGI(TAG, "manual focus (continuous=%d override=%d)", (int)continuous, (int)override);
+}
+
+void companion_model_start_fresh_focus(void)
+{
+    companion_model_start_focus(false);
+}
+
+void companion_model_enter_companion(void)
+{
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    enter_companion_locked(true);
+    s_persist_request = true;
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "manual return to companion mode");
 }
 
 void companion_model_standby_until_morning(void)
@@ -558,4 +674,81 @@ void companion_model_set_configured_brightness(uint8_t brightness)
     s_configured_brightness = brightness;
     mark_brightness_locked();
     xSemaphoreGive(s_lock);
+}
+
+void companion_model_set_accessory(uint8_t accessory)
+{
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_accessory = accessory;
+    s_state.accessory = accessory;
+    xSemaphoreGive(s_lock);
+}
+
+void companion_model_set_weather(companion_weather_t weather, int8_t temp_c, bool valid)
+{
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_live_weather = weather;
+    s_live_temp_c = temp_c;
+    s_live_weather_valid = valid;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+}
+
+void companion_model_set_weather_override(uint8_t mode)
+{
+    if (!s_lock) return;
+    if (mode > 4u) mode = 0u;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_weather_override = mode;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+}
+
+void companion_model_reset_pet(void)
+{
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    companion_pet_reset(&s_pet);
+    struct tm local = {0};
+    int64_t now = 0;
+    if (local_now(&local, &now)) {
+        int32_t today = companion_local_day_key(&local);
+        companion_pet_roll_day(&s_pet, today, 0);
+        s_pet.last_update_epoch = now;
+        s_pet.last_interaction_epoch = now;
+    }
+    s_notice = COMPANION_NOTICE_NONE;
+    s_notice_seconds = 0;
+    s_state.pet_action_seconds = 0;
+    enter_companion_locked(false);
+    s_persist_request = true;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "pet reset to fresh BABY");
+}
+
+bool companion_model_start_legacy(void)
+{
+    if (!s_lock) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!companion_pet_is_golden(&s_pet)) {
+        xSemaphoreGive(s_lock);
+        return false;
+    }
+    companion_pet_reset(&s_pet);
+    struct tm local = {0};
+    int64_t now = 0;
+    if (local_now(&local, &now)) {
+        int32_t today = companion_local_day_key(&local);
+        companion_pet_roll_day(&s_pet, today, 0);
+        s_pet.last_update_epoch = now;
+        s_pet.last_interaction_epoch = now;
+    }
+    set_notice_locked(COMPANION_NOTICE_LEVEL_UP);
+    s_persist_request = true;
+    sync_state_locked();
+    xSemaphoreGive(s_lock);
+    return true;
 }

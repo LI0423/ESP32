@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 #include "esp_event.h"
 #include "esp_log.h"
@@ -14,7 +15,6 @@
 #include "freertos/semphr.h"
 #include "companion_model.h"
 #include "lcd.h"
-#include "mdns.h"
 #include "provisioning.h"
 #include "sdkconfig.h"
 
@@ -35,7 +35,6 @@
 
 static SemaphoreHandle_t s_lock;
 static esp_netif_t *s_sta_netif;
-static esp_netif_t *s_ap_netif;
 static companion_config_t s_config;
 static volatile bool s_initialized;
 static volatile bool s_wifi_started;
@@ -159,40 +158,18 @@ static esp_err_t make_sta_config(const companion_config_t *config, wifi_config_t
     return ESP_OK;
 }
 
-static esp_err_t make_ap_config(wifi_config_t *wifi)
-{
-    const char *ssid = "DeskPal-Setup";
-    memcpy(wifi->ap.ssid, ssid, strlen(ssid));
-    wifi->ap.ssid_len = strlen(ssid);
-    wifi->ap.channel = 6;
-    wifi->ap.max_connection = 4;
-    const char *password = CONFIG_COMPANION_AP_PASSWORD;
-    size_t password_len = strlen(password);
-    ESP_LOGI(TAG, "AP password length=%zu", password_len);
-    if (password_len < 8 || password_len > 64) {
-        ESP_LOGE(TAG, "AP password must be 8..64 bytes");
-        return ESP_ERR_INVALID_ARG;
-    }
-    copy_wifi_bytes((char *)wifi->ap.password, sizeof(wifi->ap.password),
-                    password, password_len + 1);
-    wifi->ap.authmode = WIFI_AUTH_WPA2_PSK;
-    return ESP_OK;
-}
-
 static esp_err_t start_wifi(const companion_config_t *config)
 {
-    wifi_config_t ap = {0};
     wifi_config_t sta = {0};
-    esp_err_t err = make_ap_config(&ap);
-    if (err != ESP_OK) return err;
     bool use_sta = config->wifi_ssid[0] != '\0';
+    esp_err_t err = ESP_OK;
     if (use_sta) {
         err = make_sta_config(config, &sta);
         if (err != ESP_OK) return err;
     }
 
-    err = esp_wifi_set_mode(use_sta ? WIFI_MODE_APSTA : WIFI_MODE_AP);
-    if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    /* BLE owns configuration; no provisioning AP is needed. */
+    err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK && use_sta) err = esp_wifi_set_config(WIFI_IF_STA, &sta);
     if (err == ESP_OK && !s_wifi_started) {
         err = esp_wifi_start();
@@ -256,10 +233,8 @@ void companion_network_init(void)
     if (err == ESP_OK) err = esp_event_loop_create_default();
     if (err != ESP_OK) return;
     s_sta_netif = esp_netif_create_default_wifi_sta();
-    s_ap_netif = esp_netif_create_default_wifi_ap();
-    if (!s_sta_netif || !s_ap_netif) return;
+    if (!s_sta_netif) return;
     esp_netif_set_hostname(s_sta_netif, "deskpal");
-    esp_netif_set_hostname(s_ap_netif, "deskpal");
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     err = esp_wifi_init(&init);
@@ -269,26 +244,16 @@ void companion_network_init(void)
         err = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL);
     if (err != ESP_OK) return;
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    esp_wifi_set_ps(WIFI_PS_NONE);
+    /* Wi-Fi modem sleep is mandatory when Wi-Fi and BLE coexist. */
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
 
     s_web_started = false;
-    s_web_start_at_ms = now_ms() + (s_config.wifi_ssid[0] ? 10000u : 0u);
+    s_web_start_at_ms = now_ms() + 10000u;
     s_initialized = true;
     err = restart_wifi(&s_config);
     if (err != ESP_OK) ESP_LOGE(TAG, "initial Wi-Fi start failed: %s", esp_err_to_name(err));
-    if (!s_config.wifi_ssid[0]) {
-        companion_provisioning_start();
-        s_web_started = true;
-    }
     apply_brightness(s_config.brightness);
-    if (mdns_init() == ESP_OK) {
-        mdns_hostname_set("deskpal");
-        mdns_instance_name_set("Desktop Companion");
-        mdns_service_add(NULL, "_http", "_tcp", 443, NULL, 0);
-    } else {
-        ESP_LOGW(TAG, "mDNS init failed");
-    }
-    ESP_LOGI(TAG, "network ready (%s)", s_config.wifi_ssid[0] ? "STA" : "setup AP");
+    ESP_LOGI(TAG, "network ready (STA only; configure via BLE if unconnected)");
 }
 
 void companion_network_tick(void)
@@ -319,6 +284,23 @@ bool companion_network_is_connected(void)
 bool companion_network_time_valid(void)
 {
     return s_time_valid && (uint32_t)(now_ms() - s_last_sync_ms) < TIME_VALID_MS;
+}
+
+void companion_network_get_ip(char *out, size_t capacity)
+{
+    if (!out || capacity == 0) return;
+    strlcpy(out, "-", capacity);
+    esp_netif_ip_info_t info = {0};
+    if (s_sta_netif && esp_netif_get_ip_info(s_sta_netif, &info) == ESP_OK)
+        esp_ip4addr_ntoa(&info.ip, out, capacity);
+}
+
+void companion_network_set_manual_time(int64_t epoch)
+{
+    struct timeval tv = {.tv_sec = (time_t)epoch, .tv_usec = 0};
+    settimeofday(&tv, NULL);
+    s_last_sync_ms = now_ms();
+    s_time_valid = true;
 }
 
 esp_err_t companion_network_apply_config(const companion_config_t *config)

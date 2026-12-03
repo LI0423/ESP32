@@ -514,6 +514,42 @@ void lcd_blit_indexed(int dst_x, int dst_y, int w, int h,
     }
 }
 
+void lcd_blit_indexed_scaled(int anchor_cx, int anchor_bottom_y,
+                             int src_w, int src_h,
+                             int scale_x_pct, int scale_y_pct,
+                             const uint8_t *indices,
+                             const uint16_t *palette, int palette_len,
+                             uint8_t transparent_index)
+{
+    if (!s_fb || !indices || !palette || src_w <= 0 || src_h <= 0 || palette_len <= 0) return;
+    if (scale_x_pct <= 0 || scale_y_pct <= 0) return;
+    if (scale_x_pct == 100 && scale_y_pct == 100) {
+        lcd_blit_indexed(anchor_cx - src_w / 2, anchor_bottom_y - src_h,
+                         src_w, src_h, indices, palette, palette_len, transparent_index);
+        return;
+    }
+    int dst_w = (src_w * scale_x_pct + 50) / 100;
+    int dst_h = (src_h * scale_y_pct + 50) / 100;
+    if (dst_w <= 0 || dst_h <= 0) return;
+    int dst_x = anchor_cx - dst_w / 2;
+    int dst_y = anchor_bottom_y - dst_h;
+    for (int row = 0; row < dst_h; row++) {
+        int y = dst_y + row;
+        if (y < 0 || y >= LCD_HEIGHT) continue;
+        int sy = (row * src_h) / dst_h;
+        const uint8_t *src = indices + (size_t)sy * (size_t)src_w;
+        uint16_t *dst_row = s_fb + y * LCD_WIDTH;
+        for (int col = 0; col < dst_w; col++) {
+            int x = dst_x + col;
+            if (x < 0 || x >= LCD_WIDTH) continue;
+            int sx = (col * src_w) / dst_w;
+            uint8_t idx = src[sx];
+            if (idx == transparent_index || (int)idx >= palette_len) continue;
+            dst_row[x] = palette[idx];
+        }
+    }
+}
+
 /* 自动按词换行渲染 8x16 文本，超出 max_lines 时末尾加省略号 */
 void lcd_draw_text_sm_wrap(int x, int y, int max_w, int max_lines, int line_h,
                            const char *str, uint16_t color)

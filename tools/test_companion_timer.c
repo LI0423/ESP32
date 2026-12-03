@@ -476,7 +476,26 @@ static void test_hud_anchors_unchanged(void)
     assert(DESKPAL_STREAK_CY - DESKPAL_FONT_H / 2 == 16);
     assert(DESKPAL_STREAK_X + 4 * DESKPAL_FONT_W == 42);
 
-    assert(DESKPAL_SPRITE_COUNT == 49 + 29 + 29 + 4);
+    /* Base faces + child loop + teen loop. The olive-leaf EAT_0..3 set is not packed. */
+    assert(DESKPAL_SPRITE_COUNT == 49 + 29 + 29);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_ACTION_FEED) !=
+           deskpal_sprite_data(DESKPAL_SPRITE_ACTION_FEED_2));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_CHILD_ACTION_FEED) !=
+           deskpal_sprite_data(DESKPAL_SPRITE_ACTION_FEED));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_TEEN_ACTION_FEED) !=
+           deskpal_sprite_data(DESKPAL_SPRITE_ACTION_FEED));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_CHILD_ACTION_FEED) !=
+           deskpal_sprite_data(DESKPAL_SPRITE_TEEN_ACTION_FEED));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_CHILD_ACTION_FEED_2) !=
+           deskpal_sprite_data(DESKPAL_SPRITE_CHILD_ACTION_FEED));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_TEEN_ACTION_FEED_2) !=
+           deskpal_sprite_data(DESKPAL_SPRITE_TEEN_ACTION_FEED));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_ACTION_FEED) ==
+           deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_CHILD_ACTION_FEED) ==
+           deskpal_sprite_palette(DESKPAL_SPRITE_ACTION_FEED));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_TEEN_ACTION_FEED) ==
+           deskpal_sprite_palette(DESKPAL_SPRITE_ACTION_FEED));
     for (int id = 0; id < DESKPAL_SPRITE_COUNT; id++) {
         assert(deskpal_sprite_data((deskpal_sprite_id_t)id) != NULL);
         assert(deskpal_sprite_palette((deskpal_sprite_id_t)id) != NULL);

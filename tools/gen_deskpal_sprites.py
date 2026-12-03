@@ -83,10 +83,6 @@ SPRITES = [
     ("deskpal_sprite_baby_happy2", "pet-v2/deskpal-pet-baby-pot-happy-128.png", "timer"),
     ("deskpal_sprite_gaze", "pet-v2/deskpal-pet-adult-gaze-128.png", "yearring"),
     ("deskpal_sprite_acc_umbrella", "pet-v2/deskpal-acc-leaf-umbrella-128.png", "story"),
-    ("deskpal_sprite_eat_0", "pet-v2/eating/feed-eating-frame-0.png", "timer"),
-    ("deskpal_sprite_eat_1", "pet-v2/eating/feed-eating-frame-1.png", "timer"),
-    ("deskpal_sprite_eat_2", "pet-v2/eating/feed-eating-frame-2.png", "timer"),
-    ("deskpal_sprite_eat_3", "pet-v2/eating/feed-eating-frame-3.png", "timer"),
 ]
 
 # Child and teen loop frames. Adult uses the slots above, which point at

@@ -33,57 +33,100 @@ TRANSPARENT = 0
 
 # (C symbol, PNG name, palette group)
 SPRITES = [
-    ("deskpal_sprite_focus", "deskpal-char-focus-128.png", "timer"),
+    ("deskpal_sprite_focus", "pet-v2/deskpal-pet-adult-focus-128.png", "yearring"),
     ("deskpal_sprite_break", "deskpal-char-break-128.png", "timer"),
     ("deskpal_sprite_complete", "deskpal-char-complete-128.png", "timer"),
     ("deskpal_sprite_standby", "deskpal-char-standby-128.png", "timer"),
-    ("deskpal_sprite_hungry", "deskpal-vitality-hungry-128.png", "vitality"),
-    ("deskpal_sprite_sick", "deskpal-vitality-sick-128.png", "vitality"),
+    ("deskpal_sprite_hungry", "pet-v2/deskpal-pet-adult-hungry-128.png", "yearring"),
+    ("deskpal_sprite_sick", "pet-v2/deskpal-pet-adult-sick-128.png", "yearring"),
     # Childhood default is the potted orange baby, not the emerald seedling.
     ("deskpal_sprite_baby", "pet-v2/deskpal-pet-baby-pot-idle-128.png", "timer"),
     ("deskpal_sprite_child", "pet-v2/deskpal-pet-child-happy-128.png", "story"),
     ("deskpal_sprite_teen", "pet-v2/deskpal-pet-teen-happy-128.png", "story"),
     ("deskpal_sprite_adult", "pet-v2/deskpal-pet-adult-happy-128.png", "story"),
-    ("deskpal_sprite_action_feed", "pet-v2/deskpal-pet-action-feed-grok-128.png", "timer"),
-    ("deskpal_sprite_action_medicine", "pet-v2/deskpal-pet-action-medicine-grok-128.png", "timer"),
-    ("deskpal_sprite_action_play", "pet-v2/deskpal-pet-action-play-grok-128.png", "timer"),
-    ("deskpal_sprite_action_clean", "pet-v2/deskpal-pet-action-clean-grok-128.png", "timer"),
-    ("deskpal_sprite_sleep", "pet-v2/deskpal-sleep-face-128.png", "timer"),
-    ("deskpal_sprite_dirty", "pet-v2/deskpal-pet-dirty-128.png", "timer"),
-    ("deskpal_sprite_overfed", "pet-v2/deskpal-pet-overfed-128.png", "timer"),
-    ("deskpal_sprite_bored", "pet-v2/deskpal-pet-bored-128.png", "timer"),
-    ("deskpal_sprite_energetic", "pet-v2/deskpal-pet-energetic-128.png", "timer"),
+    ("deskpal_sprite_action_feed", "pet-v2/deskpal-pet-adult-action-feed-128.png", "yearring"),
+    ("deskpal_sprite_action_medicine", "pet-v2/deskpal-pet-adult-action-medicine-128.png", "yearring"),
+    ("deskpal_sprite_action_play", "pet-v2/deskpal-pet-adult-action-play-128.png", "yearring"),
+    ("deskpal_sprite_action_clean", "pet-v2/deskpal-pet-adult-action-clean-128.png", "yearring"),
+    ("deskpal_sprite_sleep", "pet-v2/deskpal-pet-adult-sleep-face-128.png", "yearring"),
+    ("deskpal_sprite_dirty", "pet-v2/deskpal-pet-adult-dirty-128.png", "yearring"),
+    ("deskpal_sprite_overfed", "pet-v2/deskpal-pet-adult-overfed-128.png", "yearring"),
+    ("deskpal_sprite_bored", "pet-v2/deskpal-pet-adult-bored-128.png", "yearring"),
+    ("deskpal_sprite_energetic", "pet-v2/deskpal-pet-adult-energetic-128.png", "yearring"),
     ("deskpal_sprite_baby_blink", "pet-v2/deskpal-pet-baby-pot-blink-128.png", "timer"),
     ("deskpal_sprite_child_blink", "pet-v2/deskpal-pet-child-blink-128.png", "story"),
     ("deskpal_sprite_teen_blink", "pet-v2/deskpal-pet-teen-blink-128.png", "story"),
     ("deskpal_sprite_adult_blink", "pet-v2/deskpal-pet-adult-blink-128.png", "story"),
-    ("deskpal_sprite_sleep_2", "pet-v2/deskpal-sleep-face-2-128.png", "timer"),
-    ("deskpal_sprite_action_feed_2", "pet-v2/deskpal-pet-action-feed-2-128.png", "timer"),
-    ("deskpal_sprite_action_play_2", "pet-v2/deskpal-pet-action-play-2-128.png", "timer"),
-    ("deskpal_sprite_action_clean_2", "pet-v2/deskpal-pet-action-clean-2-128.png", "timer"),
-    ("deskpal_sprite_focus_blink", "deskpal-char-focus-blink-128.png", "timer"),
-    ("deskpal_sprite_action_medicine_2", "pet-v2/deskpal-pet-action-medicine-2-128.png", "timer"),
-    ("deskpal_sprite_hungry_2", "deskpal-vitality-hungry-2-128.png", "vitality"),
-    ("deskpal_sprite_sick_2", "deskpal-vitality-sick-2-128.png", "vitality"),
-    ("deskpal_sprite_bored_2", "pet-v2/deskpal-pet-bored-2-128.png", "timer"),
-    ("deskpal_sprite_energetic_2", "pet-v2/deskpal-pet-energetic-2-128.png", "timer"),
-    ("deskpal_sprite_walk_left", "pet-v2/deskpal-pet-walk-left-128.png", "timer"),
-    ("deskpal_sprite_walk_right", "pet-v2/deskpal-pet-walk-right-128.png", "timer"),
-    ("deskpal_sprite_yawn", "pet-v2/deskpal-pet-yawn-128.png", "timer"),
-    ("deskpal_sprite_peek", "pet-v2/deskpal-pet-peek-128.png", "timer"),
+    ("deskpal_sprite_sleep_2", "pet-v2/deskpal-pet-adult-sleep-face-2-128.png", "yearring"),
+    ("deskpal_sprite_action_feed_2", "pet-v2/deskpal-pet-adult-action-feed-2-128.png", "yearring"),
+    ("deskpal_sprite_action_play_2", "pet-v2/deskpal-pet-adult-action-play-2-128.png", "yearring"),
+    ("deskpal_sprite_action_clean_2", "pet-v2/deskpal-pet-adult-action-clean-2-128.png", "yearring"),
+    ("deskpal_sprite_focus_blink", "pet-v2/deskpal-pet-adult-focus-blink-128.png", "yearring"),
+    ("deskpal_sprite_action_medicine_2", "pet-v2/deskpal-pet-adult-action-medicine-2-128.png", "yearring"),
+    ("deskpal_sprite_hungry_2", "pet-v2/deskpal-pet-adult-hungry-2-128.png", "yearring"),
+    ("deskpal_sprite_sick_2", "pet-v2/deskpal-pet-adult-sick-2-128.png", "yearring"),
+    ("deskpal_sprite_bored_2", "pet-v2/deskpal-pet-adult-bored-2-128.png", "yearring"),
+    ("deskpal_sprite_energetic_2", "pet-v2/deskpal-pet-adult-energetic-2-128.png", "yearring"),
+    ("deskpal_sprite_walk_left", "pet-v2/deskpal-pet-adult-walk-left-128.png", "yearring"),
+    ("deskpal_sprite_walk_right", "pet-v2/deskpal-pet-adult-walk-right-128.png", "yearring"),
+    ("deskpal_sprite_yawn", "pet-v2/deskpal-pet-adult-yawn-128.png", "yearring"),
+    ("deskpal_sprite_peek", "pet-v2/deskpal-pet-adult-peek-128.png", "yearring"),
     ("deskpal_sprite_acc_glasses", "pet-v2/deskpal-acc-glasses-128.png", "timer"),
     ("deskpal_sprite_acc_chef", "pet-v2/deskpal-acc-chef-128.png", "timer"),
     ("deskpal_sprite_acc_nightcap", "pet-v2/deskpal-acc-nightcap-128.png", "timer"),
     ("deskpal_sprite_acc_bow", "pet-v2/deskpal-acc-bow-128.png", "timer"),
     ("deskpal_sprite_acc_crown", "pet-v2/deskpal-acc-crown-128.png", "timer"),
     ("deskpal_sprite_acc_shades", "pet-v2/deskpal-acc-shades-128.png", "timer"),
-    ("deskpal_sprite_dirty_2", "pet-v2/deskpal-pet-dirty-2-128.png", "timer"),
-    ("deskpal_sprite_overfed_2", "pet-v2/deskpal-pet-overfed-2-128.png", "timer"),
+    ("deskpal_sprite_dirty_2", "pet-v2/deskpal-pet-adult-dirty-2-128.png", "yearring"),
+    ("deskpal_sprite_overfed_2", "pet-v2/deskpal-pet-adult-overfed-2-128.png", "yearring"),
     ("deskpal_sprite_baby_curious", "pet-v2/deskpal-pet-baby-pot-curious-128.png", "timer"),
     ("deskpal_sprite_baby_happy2", "pet-v2/deskpal-pet-baby-pot-happy-128.png", "timer"),
-    ("deskpal_sprite_gaze", "pet-v2/deskpal-pet-gaze-128.png", "timer"),
+    ("deskpal_sprite_gaze", "pet-v2/deskpal-pet-adult-gaze-128.png", "yearring"),
     ("deskpal_sprite_acc_umbrella", "pet-v2/deskpal-acc-leaf-umbrella-128.png", "story"),
 ]
+
+# Child and teen loop frames. Adult uses the slots above, which point at
+# deskpal-pet-adult-* (the unprefixed files in this drop are the adult
+# year-ring and are not the child or teen source).
+LOOP_STEMS = [
+    "focus",
+    "focus-blink",
+    "hungry",
+    "hungry-2",
+    "sick",
+    "sick-2",
+    "gaze",
+    "walk-left",
+    "walk-right",
+    "yawn",
+    "peek",
+    "energetic",
+    "energetic-2",
+    "sleep-face",
+    "sleep-face-2",
+    "bored",
+    "bored-2",
+    "dirty",
+    "dirty-2",
+    "overfed",
+    "overfed-2",
+    "action-feed",
+    "action-feed-2",
+    "action-medicine",
+    "action-medicine-2",
+    "action-play",
+    "action-play-2",
+    "action-clean",
+    "action-clean-2",
+]
+for _stage in ("child", "teen"):
+    for _stem in LOOP_STEMS:
+        _symbol = "deskpal_sprite_" + _stage + "_" + _stem.replace("-", "_")
+        _png = f"pet-v2/deskpal-pet-{_stage}-{_stem}-128.png"
+        SPRITES.append((_symbol, _png, "yearring"))
+
+GROUP_CODE = {"timer": 0, "vitality": 1, "story": 2, "yearring": 3}
+_YEARRING_CACHE: tuple[list[int], dict[str, list[int]]] | None = None
 
 # Small HUD icons & 32x32 windowsill/garden props use the same timer palette.
 SMALL_ICONS = [
@@ -134,6 +177,54 @@ def load_palette(png: str, length: int = PALETTE_LEN, require_transparent: bool 
     return palette
 
 
+def sprite_enum(symbol: str) -> str:
+    if not symbol.startswith("deskpal_"):
+        raise SystemExit(f"unexpected sprite symbol {symbol}")
+    return "DESKPAL_" + symbol[len("deskpal_") :].upper()
+
+
+def yearring_pack() -> tuple[list[int], dict[str, list[int]]]:
+    """Lossless RGB565 union palette for the stage year-ring loop frames."""
+    global _YEARRING_CACHE
+    if _YEARRING_CACHE is not None:
+        return _YEARRING_CACHE
+    pngs = [png for _, png, group in SPRITES if group == "yearring"]
+    colors: set[int] = set()
+    loaded: dict[str, tuple[list[int], list[int]]] = {}
+    for png in pngs:
+        image = Image.open(ASSETS / png)
+        if image.mode != "P" or image.size != (SPRITE, SPRITE):
+            raise SystemExit(f"{png}: expected a {SPRITE}x{SPRITE} indexed PNG")
+        if image.info.get("transparency") != TRANSPARENT:
+            raise SystemExit(f"{png}: transparency index must be {TRANSPARENT}")
+        raw = image.getpalette() or []
+        if hasattr(image, "get_flattened_data"):
+            indices = list(image.get_flattened_data())
+        else:
+            indices = list(image.getdata())
+        rgb565_of = [rgb565(tuple(raw[i * 3 : i * 3 + 3])) for i in range(256)]
+        for value in set(indices):
+            if value != TRANSPARENT:
+                colors.add(rgb565_of[value])
+        loaded[png] = (indices, rgb565_of)
+    ordered = [0] + sorted(color for color in colors if color != 0)
+    if len(ordered) > STORY_PALETTE_LEN:
+        raise SystemExit(f"year-ring palette needs {len(ordered)} entries")
+    index_of = {color: i for i, color in enumerate(ordered)}
+    palette = ordered + [0] * (STORY_PALETTE_LEN - len(ordered))
+    remapped: dict[str, list[int]] = {}
+    for png, (indices, rgb565_of) in loaded.items():
+        out: list[int] = []
+        for value in indices:
+            if value == TRANSPARENT:
+                out.append(TRANSPARENT)
+            else:
+                out.append(index_of[rgb565_of[value]])
+        remapped[png] = out
+    _YEARRING_CACHE = (palette, remapped)
+    return _YEARRING_CACHE
+
+
 def load_indices(png: str, size: int = SPRITE, require_transparent: bool = True) -> list[int]:
     image = Image.open(ASSETS / png)
     if image.mode != "P" or image.size != (size, size):
@@ -163,6 +254,7 @@ def render() -> str:
     timer_palette = load_palette(PALETTE_SOURCE["timer"])
     vitality_palette = load_palette(PALETTE_SOURCE["vitality"])
     story_palette = load_palette(PALETTE_SOURCE["story"], STORY_PALETTE_LEN, True)
+    yearring_palette, yearring_indices = yearring_pack()
 
     total = SPRITE * SPRITE
 
@@ -173,12 +265,19 @@ def render() -> str:
     parts.append("\n")
     parts.append(format_palette("deskpal_story_palette", story_palette))
     parts.append("\n")
+    parts.append(format_palette("deskpal_yearring_palette", yearring_palette))
+    parts.append("\n")
 
     for name, png, group in SPRITES:
-        indices = load_indices(png)
+        if group == "yearring":
+            indices = yearring_indices[png]
+        else:
+            indices = load_indices(png)
         if len(indices) != total:
             raise SystemExit(f"{png}: wrong pixel count {len(indices)}")
-        if group == "vitality":
+        if group == "yearring":
+            pass
+        elif group == "vitality":
             source = Image.open(ASSETS / png)
             raw = source.getpalette() or []
             colors = [tuple(raw[i * 3 : i * 3 + 3]) for i in range(PALETTE_LEN)]
@@ -209,109 +308,28 @@ def render() -> str:
         parts.append(format_sprite(name, indices, size))
         parts.append("\n")
 
+    data_cases = []
+    palette_cases = {"vitality": [], "story": [], "yearring": []}
+    for name, _, group in SPRITES:
+        enum_id = sprite_enum(name)
+        data_cases.append(f"    case {enum_id}:\n        return {name};\n")
+        if group in palette_cases:
+            palette_cases[group].append(f"    case {enum_id}:\n")
+    palette_body = []
+    for group, var in (
+        ("vitality", "deskpal_vitality_palette"),
+        ("story", "deskpal_story_palette"),
+        ("yearring", "deskpal_yearring_palette"),
+    ):
+        if palette_cases[group]:
+            palette_body.extend(palette_cases[group])
+            palette_body.append(f"        return {var};\n")
     parts.append(
         "const uint8_t *deskpal_sprite_data(deskpal_sprite_id_t id)\n"
         "{\n"
         "    switch (id) {\n"
-        "    case DESKPAL_SPRITE_FOCUS:\n"
-        "        return deskpal_sprite_focus;\n"
-        "    case DESKPAL_SPRITE_BREAK:\n"
-        "        return deskpal_sprite_break;\n"
-        "    case DESKPAL_SPRITE_COMPLETE:\n"
-        "        return deskpal_sprite_complete;\n"
-        "    case DESKPAL_SPRITE_STANDBY:\n"
-        "        return deskpal_sprite_standby;\n"
-        "    case DESKPAL_SPRITE_HUNGRY:\n"
-        "        return deskpal_sprite_hungry;\n"
-        "    case DESKPAL_SPRITE_SICK:\n"
-        "        return deskpal_sprite_sick;\n"
-        "    case DESKPAL_SPRITE_BABY:\n"
-        "        return deskpal_sprite_baby;\n"
-        "    case DESKPAL_SPRITE_CHILD:\n"
-        "        return deskpal_sprite_child;\n"
-        "    case DESKPAL_SPRITE_TEEN:\n"
-        "        return deskpal_sprite_teen;\n"
-        "    case DESKPAL_SPRITE_ADULT:\n"
-        "        return deskpal_sprite_adult;\n"
-        "    case DESKPAL_SPRITE_ACTION_FEED:\n"
-        "        return deskpal_sprite_action_feed;\n"
-        "    case DESKPAL_SPRITE_ACTION_MEDICINE:\n"
-        "        return deskpal_sprite_action_medicine;\n"
-        "    case DESKPAL_SPRITE_ACTION_PLAY:\n"
-        "        return deskpal_sprite_action_play;\n"
-        "    case DESKPAL_SPRITE_ACTION_CLEAN:\n"
-        "        return deskpal_sprite_action_clean;\n"
-        "    case DESKPAL_SPRITE_SLEEP:\n"
-        "        return deskpal_sprite_sleep;\n"
-        "    case DESKPAL_SPRITE_DIRTY:\n"
-        "        return deskpal_sprite_dirty;\n"
-        "    case DESKPAL_SPRITE_OVERFED:\n"
-        "        return deskpal_sprite_overfed;\n"
-        "    case DESKPAL_SPRITE_BORED:\n"
-        "        return deskpal_sprite_bored;\n"
-        "    case DESKPAL_SPRITE_ENERGETIC:\n"
-        "        return deskpal_sprite_energetic;\n"
-        "    case DESKPAL_SPRITE_BABY_BLINK:\n"
-        "        return deskpal_sprite_baby_blink;\n"
-        "    case DESKPAL_SPRITE_CHILD_BLINK:\n"
-        "        return deskpal_sprite_child_blink;\n"
-        "    case DESKPAL_SPRITE_TEEN_BLINK:\n"
-        "        return deskpal_sprite_teen_blink;\n"
-        "    case DESKPAL_SPRITE_ADULT_BLINK:\n"
-        "        return deskpal_sprite_adult_blink;\n"
-        "    case DESKPAL_SPRITE_SLEEP_2:\n"
-        "        return deskpal_sprite_sleep_2;\n"
-        "    case DESKPAL_SPRITE_ACTION_FEED_2:\n"
-        "        return deskpal_sprite_action_feed_2;\n"
-        "    case DESKPAL_SPRITE_ACTION_PLAY_2:\n"
-        "        return deskpal_sprite_action_play_2;\n"
-        "    case DESKPAL_SPRITE_ACTION_CLEAN_2:\n"
-        "        return deskpal_sprite_action_clean_2;\n"
-        "    case DESKPAL_SPRITE_FOCUS_BLINK:\n"
-        "        return deskpal_sprite_focus_blink;\n"
-        "    case DESKPAL_SPRITE_ACTION_MEDICINE_2:\n"
-        "        return deskpal_sprite_action_medicine_2;\n"
-        "    case DESKPAL_SPRITE_HUNGRY_2:\n"
-        "        return deskpal_sprite_hungry_2;\n"
-        "    case DESKPAL_SPRITE_SICK_2:\n"
-        "        return deskpal_sprite_sick_2;\n"
-        "    case DESKPAL_SPRITE_BORED_2:\n"
-        "        return deskpal_sprite_bored_2;\n"
-        "    case DESKPAL_SPRITE_ENERGETIC_2:\n"
-        "        return deskpal_sprite_energetic_2;\n"
-        "    case DESKPAL_SPRITE_WALK_LEFT:\n"
-        "        return deskpal_sprite_walk_left;\n"
-        "    case DESKPAL_SPRITE_WALK_RIGHT:\n"
-        "        return deskpal_sprite_walk_right;\n"
-        "    case DESKPAL_SPRITE_YAWN:\n"
-        "        return deskpal_sprite_yawn;\n"
-        "    case DESKPAL_SPRITE_PEEK:\n"
-        "        return deskpal_sprite_peek;\n"
-        "    case DESKPAL_SPRITE_ACC_GLASSES:\n"
-        "        return deskpal_sprite_acc_glasses;\n"
-        "    case DESKPAL_SPRITE_ACC_CHEF:\n"
-        "        return deskpal_sprite_acc_chef;\n"
-        "    case DESKPAL_SPRITE_ACC_NIGHTCAP:\n"
-        "        return deskpal_sprite_acc_nightcap;\n"
-        "    case DESKPAL_SPRITE_ACC_BOW:\n"
-        "        return deskpal_sprite_acc_bow;\n"
-        "    case DESKPAL_SPRITE_ACC_CROWN:\n"
-        "        return deskpal_sprite_acc_crown;\n"
-        "    case DESKPAL_SPRITE_ACC_SHADES:\n"
-        "        return deskpal_sprite_acc_shades;\n"
-        "    case DESKPAL_SPRITE_DIRTY_2:\n"
-        "        return deskpal_sprite_dirty_2;\n"
-        "    case DESKPAL_SPRITE_OVERFED_2:\n"
-        "        return deskpal_sprite_overfed_2;\n"
-        "    case DESKPAL_SPRITE_BABY_CURIOUS:\n"
-        "        return deskpal_sprite_baby_curious;\n"
-        "    case DESKPAL_SPRITE_BABY_HAPPY2:\n"
-        "        return deskpal_sprite_baby_happy2;\n"
-        "    case DESKPAL_SPRITE_GAZE:\n"
-        "        return deskpal_sprite_gaze;\n"
-        "    case DESKPAL_SPRITE_ACC_UMBRELLA:\n"
-        "        return deskpal_sprite_acc_umbrella;\n"
-        "    default:\n"
+        + "".join(data_cases)
+        + "    default:\n"
         "        return deskpal_sprite_focus;\n"
         "    }\n"
         "}\n"
@@ -319,29 +337,18 @@ def render() -> str:
         "const uint16_t *deskpal_sprite_palette(deskpal_sprite_id_t id)\n"
         "{\n"
         "    switch (id) {\n"
-        "    case DESKPAL_SPRITE_HUNGRY:\n"
-        "    case DESKPAL_SPRITE_SICK:\n"
-        "    case DESKPAL_SPRITE_HUNGRY_2:\n"
-        "    case DESKPAL_SPRITE_SICK_2:\n"
-        "        return deskpal_vitality_palette;\n"
-        "    case DESKPAL_SPRITE_CHILD:\n"
-        "    case DESKPAL_SPRITE_TEEN:\n"
-        "    case DESKPAL_SPRITE_ADULT:\n"
-        "    case DESKPAL_SPRITE_CHILD_BLINK:\n"
-        "    case DESKPAL_SPRITE_TEEN_BLINK:\n"
-        "    case DESKPAL_SPRITE_ADULT_BLINK:\n"
-        "    case DESKPAL_SPRITE_ACC_UMBRELLA:\n"
-        "        return deskpal_story_palette;\n"
-        "    default:\n"
+        + "".join(palette_body)
+        + "    default:\n"
         "        return deskpal_palette;\n"
         "    }\n"
         "}\n"
         "\n"
         "int deskpal_sprite_palette_len(deskpal_sprite_id_t id)\n"
         "{\n"
-        "    return deskpal_sprite_palette(id) == deskpal_story_palette\n"
-        "               ? DESKPAL_STORY_PALETTE_LEN\n"
-        "               : DESKPAL_PALETTE_LEN;\n"
+        "    const uint16_t *palette = deskpal_sprite_palette(id);\n"
+        "    if (palette == deskpal_story_palette || palette == deskpal_yearring_palette)\n"
+        "        return DESKPAL_STORY_PALETTE_LEN;\n"
+        "    return DESKPAL_PALETTE_LEN;\n"
         "}\n"
         "\n"
         "const uint8_t *deskpal_badge_data(deskpal_badge_id_t id)\n"
@@ -386,25 +393,36 @@ def render() -> str:
         "const uint8_t *deskpal_bg_data(deskpal_bg_id_t id) { (void)id; return 0; }\n"
         "const uint16_t *deskpal_bg_palette(deskpal_bg_id_t id) { (void)id; return 0; }\n"
     )
+    # The historical hand-written switch used to follow. It is generated above.
+    parts.append(
+        "\n"
+    )
     return "".join(parts)
 
 
+
 def render_pak() -> bytes:
-    """Pack all palettes, 128x128 sprites, 32x32 badges/props, and 240x240 BGs into deskpal.pak v2."""
+    """Pack palettes, group bytes, sprites, badges, and backgrounds into deskpal.pak v3."""
     timer_palette = load_palette(PALETTE_SOURCE["timer"])
     vitality_palette = load_palette(PALETTE_SOURCE["vitality"])
     story_palette = load_palette(PALETTE_SOURCE["story"], STORY_PALETTE_LEN, True)
+    yearring_palette, yearring_indices = yearring_pack()
     buf = bytearray()
-    # Header: magic "DPK2", version=2, sprite_count, badge_count, bg_count (little-endian)
-    buf += struct.pack("<4sIIII", b"DPK2", 2, len(SPRITES), len(SMALL_ICONS), len(BACKGROUNDS))
+    # Header: magic "DPK3", version=3, sprite_count, badge_count, bg_count.
+    buf += struct.pack("<4sIIII", b"DPK3", 3, len(SPRITES), len(SMALL_ICONS), len(BACKGROUNDS))
     buf += struct.pack(f"<{PALETTE_LEN}H", *timer_palette)
     buf += struct.pack(f"<{PALETTE_LEN}H", *vitality_palette)
     buf += struct.pack(f"<{STORY_PALETTE_LEN}H", *story_palette)
+    buf += struct.pack(f"<{STORY_PALETTE_LEN}H", *yearring_palette)
     for _, png in BACKGROUNDS:
         bg_pal = load_palette(png, STORY_PALETTE_LEN, False)
         buf += struct.pack(f"<{STORY_PALETTE_LEN}H", *bg_pal)
-    for _, png, _ in SPRITES:
-        buf += bytes(load_indices(png, SPRITE))
+    buf += bytes(GROUP_CODE[group] for _, _, group in SPRITES)
+    for _, png, group in SPRITES:
+        if group == "yearring":
+            buf += bytes(yearring_indices[png])
+        else:
+            buf += bytes(load_indices(png, SPRITE))
     for _, png, size in SMALL_ICONS:
         buf += bytes(load_indices(png, size))
     for _, png in BACKGROUNDS:

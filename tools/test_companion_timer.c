@@ -476,22 +476,31 @@ static void test_hud_anchors_unchanged(void)
     assert(DESKPAL_STREAK_CY - DESKPAL_FONT_H / 2 == 16);
     assert(DESKPAL_STREAK_X + 4 * DESKPAL_FONT_W == 42);
 
-    assert(DESKPAL_SPRITE_COUNT == 49);
+    assert(DESKPAL_SPRITE_COUNT == 49 + 29 + 29);
     for (int id = 0; id < DESKPAL_SPRITE_COUNT; id++) {
         assert(deskpal_sprite_data((deskpal_sprite_id_t)id) != NULL);
         assert(deskpal_sprite_palette((deskpal_sprite_id_t)id) != NULL);
     }
     assert(deskpal_sprite_data(DESKPAL_SPRITE_BABY) != deskpal_sprite_data(DESKPAL_SPRITE_ADULT));
     /* Potted orange baby keeps the timer palette. Child/teen/adult share the story palette. */
-    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
-    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_BLINK) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
-    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_CURIOUS) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
-    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_HAPPY2) == deskpal_sprite_palette(DESKPAL_SPRITE_FOCUS));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY) == deskpal_sprite_palette(DESKPAL_SPRITE_BREAK));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_BLINK) == deskpal_sprite_palette(DESKPAL_SPRITE_BREAK));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_CURIOUS) == deskpal_sprite_palette(DESKPAL_SPRITE_BREAK));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_BABY_HAPPY2) == deskpal_sprite_palette(DESKPAL_SPRITE_BREAK));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_CHILD_WALK_LEFT) == deskpal_sprite_palette(DESKPAL_SPRITE_WALK_LEFT));
+    assert(deskpal_sprite_palette(DESKPAL_SPRITE_TEEN_GAZE) == deskpal_sprite_palette(DESKPAL_SPRITE_GAZE));
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_WALK_LEFT) == DESKPAL_YEARRING_PALETTE_LEN);
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_CHILD_WALK_LEFT) != deskpal_sprite_data(DESKPAL_SPRITE_WALK_LEFT));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_TEEN_WALK_LEFT) != deskpal_sprite_data(DESKPAL_SPRITE_CHILD_WALK_LEFT));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_TEEN_GAZE) != deskpal_sprite_data(DESKPAL_SPRITE_GAZE));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_CHILD_YAWN) != deskpal_sprite_data(DESKPAL_SPRITE_YAWN));
+    assert(deskpal_sprite_data(DESKPAL_SPRITE_CHILD_ACTION_PLAY) != deskpal_sprite_data(DESKPAL_SPRITE_ACTION_PLAY));
     assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_BABY) == DESKPAL_PALETTE_LEN);
     assert(deskpal_sprite_palette(DESKPAL_SPRITE_CHILD) == deskpal_sprite_palette(DESKPAL_SPRITE_ADULT));
     assert(deskpal_sprite_palette(DESKPAL_SPRITE_TEEN) == deskpal_sprite_palette(DESKPAL_SPRITE_ADULT));
     assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_ADULT) == DESKPAL_STORY_PALETTE_LEN);
-    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_FOCUS) == DESKPAL_PALETTE_LEN);
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_BREAK) == DESKPAL_PALETTE_LEN);
+    assert(deskpal_sprite_palette_len(DESKPAL_SPRITE_FOCUS) == DESKPAL_YEARRING_PALETTE_LEN);
     assert(deskpal_sick_pill != NULL);
     assert(deskpal_hungry_rice != NULL);
     assert(deskpal_sleep_zzz != NULL);

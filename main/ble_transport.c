@@ -142,7 +142,13 @@ static int control_access(uint16_t conn_handle, uint16_t attr_handle,
     case 0x11: /* play */
     case 0x12: /* clean */
     case 0x13: { /* medicine */
-        companion_pet_action_t action = (companion_pet_action_t)(op - 0x0f);
+        companion_pet_action_t action;
+        switch (op) {
+        case 0x10: action = COMPANION_PET_ACTION_FEED; break;
+        case 0x11: action = COMPANION_PET_ACTION_PLAY; break;
+        case 0x12: action = COMPANION_PET_ACTION_CLEAN; break;
+        default:   action = COMPANION_PET_ACTION_MEDICINE; break;
+        }
         companion_pet_action_result_t result = deskpal_service_pet_action(action);
         send_event(op, result == COMPANION_PET_ACTION_OK || result == COMPANION_PET_ACTION_OVERFED
                       ? EVT_OK : EVT_ACTION_REJECTED, (uint8_t)result);

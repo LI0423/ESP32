@@ -129,6 +129,7 @@ static int control_access(uint16_t conn_handle, uint16_t attr_handle,
     if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0 || len < 1)
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     uint8_t op = buf[0];
+    ESP_LOGI(TAG, "CONTROL write op=0x%02x len=%u auth=%d", op, (unsigned)len, s_authed);
     if (pad_ota_is_busy()) {
         send_event(op, EVT_ACTION_REJECTED, 0); /* BLE paused during OTA */
         return 0;
@@ -193,6 +194,7 @@ static int token_access(uint16_t conn_handle, uint16_t attr_handle,
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     buf[len] = '\0';
     s_authed = deskpal_service_token_valid(buf);
+    ESP_LOGI(TAG, "TOKEN write len=%u auth=%d", (unsigned)len, s_authed);
     send_event(0x00, s_authed ? EVT_OK : EVT_AUTH_REQUIRED, 0);
     return 0;
 }

@@ -18,7 +18,7 @@
 - 屏幕阶段标签、照护属性行与 3 秒动作反馈
 - 接入 Grok 版四阶段与四动作索引精灵；休息/待命显示成长外观，照护显示动作素材
 
-HTTPS 证书/私钥长度已修正为传入含结尾 NUL 的完整数组大小（`sizeof(...)`），与原 `sizeof(...)-1` 丢失 NUL 导致 mbedTLS 走 DER 路径的启动失败原因一致。网页 API 已构建，但本轮未执行 `http_smoke_test.py`。
+HTTPS 证书/私钥长度已修正为传入含结尾 NUL 的完整数组大小（`sizeof(...)`），与原 `sizeof(...)-1` 丢失 NUL 导致 mbedTLS 走 DER 路径的启动失败原因一致。网页交互已迁移到 BLE，HTTPS 仅保留静态页与 OTA 路由；BLE 页面流程仍需最终浏览器复验。
 
 ## 主机测试
 
@@ -31,9 +31,11 @@ bash tools/run_tests.sh
 实测输出：
 
 ```text
+deskpal_sprites.c is up to date
 companion timer tests passed
 companion pet tests passed
-deskpal_sprites.c is up to date
+companion feed sprite tests passed
+deskpal pak index tests passed
 ```
 
 覆盖：
@@ -46,7 +48,7 @@ deskpal_sprites.c is up to date
 - 每轮专注奖励、每 4 轮药品、年龄 + XP 阶段门槛
 - 48 小时离线补算上限与真实夜间消耗
 - 串口照护命令及非法参数
-- 15 张索引精灵（含睡觉表情）与 3 枚 HUD 徽章（药丸、米饭碗、Zzz）的数据/调色板访问和生成文件一致性
+- 107 张索引精灵的数据/调色板访问、阶段动作差异与生成文件一致性；pak 槽位与枚举顺序一致性
 
 ## 固件构建
 
@@ -62,10 +64,10 @@ idf.py build
 实测结果：**Project build complete**。
 
 ```text
-desktop_companion.bin binary size: 0x13dac0 bytes
-decimal:                          1,301,184 bytes (about 1.241MB)
+desktop_companion.bin binary size: 0x13c400 bytes
+decimal:                          1,295,360 bytes (about 1.29MB)
 smallest app partition:           0x180000
-free in app partition:            0x42540 (17.3%)
+free in app partition:            0x43c00 (18%)
 ```
 
 ## 实机验收（2026-11-27）
@@ -82,16 +84,15 @@ free in app partition:            0x42540 (17.3%)
 - `standby` 后进入待命、轮次不再增加；`focus` 后立刻回到 1500 秒专注
 - HUD 徽章：通过临时演示固件分别注入吃撑病和饥饿状态，确认药丸与米饭碗按规则显示；临时代码已删除，最终固件不含演示逻辑
 - 徽章规则：药丸仅在“药能治”的生病状态显示（吃撑病，或已喂食后的饥饿病）；米饭碗在饱食 <30 或饥饿病时显示；两者互斥、生病优先、1Hz 闪烁
-- 本轮未执行网页 API / OTA / Secure Boot 相关实机验证
+- BLE 控制链路已实测；重设计后的网页流程已做静态状态校验，待最终浏览器复验；OTA 与 Secure Boot 未在本轮复验
 
 ## 美术素材
 
 - Grok 原始概念图：`assets/deskpal/pet-v2/grok-growth-stages.jpg`、`grok-action-sheet.jpg`
-- 处理后素材：8 张 128×128、P 模式、index 0 透明、最多 32 色的索引 PNG
-- 已加入 `tools/gen_deskpal_sprites.py`，生成 15 张精灵（含睡觉表情）与 3 枚 HUD 徽章（药丸、米饭碗、Zzz）的 C 数组
+- 四阶段（Baby / Child / Teen / Adult）索引精灵、动作帧、徽章与背景已由 `tools/gen_deskpal_sprites.py` 统一生成
+- 当前 `deskpal.pak` 含 107 张 128×128 索引精灵、13 枚徽章、4 张背景；开机一次性加载到 PSRAM
+- 成年喂食使用最终 year-ring 帧，旧的橄榄叶 4 帧保留在素材目录但不参与打包
 - 徽章由 `tools/gen_sick_pill_icon.py` 和 `tools/gen_hunger_icon.py` 按共享调色板生成，含 16/24/32px 版本与屏幕预览
-- 新素材约 128KB 索引数据，当前嵌入 app；OTA 槽剩余约 17.3%
-- 完整表情包或更多动画帧后续应迁移到 6MB `assets` 分区
 - 制作规范见 `assets/deskpal/pet-v2/ART_REQUIREMENTS.md`
 
 ## 代码审查与安全检查
@@ -112,7 +113,7 @@ free in app partition:            0x42540 (17.3%)
 
 ## 已知限制 / 待实测
 
-- 网页 API 尚未实机验证（本轮未运行 `tools/http_smoke_test.py`），自签名证书需浏览器手动信任
+- 网页 BLE 全流程（连接 → 验证令牌 → 照护/专注/设置）尚未完成最终浏览器复验；自签名证书需浏览器手动信任
 - OTA 端到端流程、成功后 NVS 宠物记录恢复尚未实机验证
 - 跨午夜年龄增长、夜间半速消耗、最长 48 小时离线补算仍需长时间板端验证
 - 旧 NVS 迁移不会把 `missed_day` 变成生病，仍需在旧版设备上验证
@@ -120,7 +121,7 @@ free in app partition:            0x42540 (17.3%)
 
 ## 后续板端验证清单
 
-1. 运行 `tools/http_smoke_test.py` 与网页照护按钮流程
+1. 在 Chrome/Edge 中完成 BLE「连接 → 验证令牌 → 照护/专注/设置」全流程
 2. 注入饥饿/脏污状态，确认米饭徽章、疾病恢复与健康下限
 3. 验证跨午夜年龄增长、夜间半速和重启后最多 48 小时补算
 4. 验证 OTA 后宠物记录仍可恢复

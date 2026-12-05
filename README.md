@@ -14,7 +14,7 @@ ESP32-S3 桌面电子宠物：240×240 单屏像素角色、实时生理消耗�
 - 用户主动开启 **专注模式** 后执行：专注 25 分钟 → 庆祝 8 秒 → 休息 5 分钟（互动黄金窗口）→ 默认自动回到陪伴模式；网页端与串口支持可选的 **连续专注**
 - **22:00–次日 08:00** 自动夜间睡眠：双帧打呼噜睡觉表情 + 漂浮 `Zzz` + 屏幕降亮；宠物按睡眠速度消耗饱食度
 - 长期亲密度 `bond`（0–1000）、冷落 3.5 小时求陪伴、隔 8 小时重逢双倍亲密度、成年 4 种性格分支（学霸/干饭/粘人/夜猫子）与每日随机小事件
-- 全部 27 张 128×128 精灵 + 6 枚 32×32 徽章已打包进 6 MB `assets` SPIFFS 分区（`deskpal.pak`），开机一次性加载到 8 MB PSRAM；NVS 自动兼容 schema v2 → v3 平滑迁移
+- 全部 107 张 128×128 索引精灵 + 13 枚 32×32 徽章 + 4 张背景已打包进 6 MB `assets` SPIFFS 分区（`deskpal.pak`），开机一次性加载到 8 MB PSRAM；NVS 自动兼容 schema v2 → v3 平滑迁移
 - 时间未同步/无效时，不按错误墙钟切换待命、成长或执行照护动作
 - WiFi 离线时计时继续；网络状态仅体现在右上角在线指示点
 - 当前阶段、日程、目标统计和宠物状态保存在 NVS；属性变化或阶段切换时写入，不每秒擦写
@@ -47,7 +47,7 @@ ESP32-S3 桌面电子宠物：240×240 单屏像素角色、实时生理消耗�
 | 青年 Teen | 3 天 | 300 |
 | 成年 Adult | 7 天 | 600 |
 
-Grok 版四阶段素材已接入索引精灵生成器：休息/待命时显示 Baby / Child / Teen / Adult 外观，喂食、用药、陪玩、清洁时显示对应动作素材。专注、庆祝、饥饿和生病继续复用原有表情。当前 8 张新素材共约 128KB 索引数据，先嵌入 app；完整表情包后续再迁移到 6MB `assets` 分区。
+四阶段素材（Baby / Child / Teen / Adult）已接入索引精灵生成器并打包进 `deskpal.pak`：休息/待命显示对应阶段外观，喂食、用药、陪玩、清洁显示阶段动作素材；成年喂食使用最终 year-ring 帧，旧的橄榄叶 4 帧不参与打包。
 
 ## 重启恢复策略（stale-save gap）
 
@@ -103,14 +103,18 @@ idf.py flash
 idf.py monitor
 ```
 
-应用输出为 `build/desktop_companion.bin`。本轮构建大小 **1,301,184 bytes（约 1.241MB）**，1.5MB OTA 槽剩余约 **17.3%**（271,680 bytes）。
+应用输出为 `build/desktop_companion.bin`。当前固件约 **1.29MB**，1.5MB OTA 槽剩余约 **18%**。
 
 ## 测试
 
 ```bash
 bash tools/run_tests.sh
-DESKPAL_ADMIN_TOKEN=<串口日志中的令牌> python tools/http_smoke_test.py
+# OTA 端到端（需板子在线并已知 IP/令牌）
+DESKPAL_ADMIN_TOKEN=<token> python tools/lan_ota_test.py \
+  --device-ip <board-ip> --firmware build/desktop_companion.bin
 ```
+
+网页交互已全部走 BLE，验证方式是在 Chrome/Edge 中连接 `DeskPal` 并完成「连接 → 验证令牌 → 操作」流程；`tools/http_smoke_test.py` 属于旧 HTTP API 时代，当前接口已移除，不再作为验收步骤。
 
 主机测试覆盖：
 
@@ -119,9 +123,9 @@ DESKPAL_ADMIN_TOKEN=<串口日志中的令牌> python tools/http_smoke_test.py
 - 清醒/睡眠消耗、饥饿与脏污生病、吃撑、药品与清洁恢复
 - 动作冷却、限量库存、专注奖励、年龄 + XP 成长和 48 小时离线上限
 - 串口照护命令解析
-- 15 张索引精灵（含睡觉表情）与 3 枚 HUD 徽章（药丸、米饭碗、Zzz）的数据/调色板访问与生成文件一致性
+- 107 张索引精灵的数据/调色板访问、阶段动作差异与生成文件一致性；pak 槽位与枚举顺序一致性
 
-HTTPS 证书/私钥长度已改为传入含结尾 NUL 的完整数组大小（`sizeof(...)`），与 ESP-IDF v5.5.4 和 mbedTLS 的 PEM 解析要求一致；原 `sizeof(...)-1` 会丢掉 NUL 并导致启动失败。网页照护 API 已随固件构建，但本轮未跑 `http_smoke_test.py`，网页端联调仍待验证。
+HTTPS 证书/私钥长度已改为传入含结尾 NUL 的完整数组大小（`sizeof(...)`），与 ESP-IDF v5.5.4 和 mbedTLS 的 PEM 解析要求一致；原 `sizeof(...)-1` 会丢掉 NUL 并导致启动失败。网页交互已迁移到 BLE，HTTPS 仅保留静态页与 OTA 路由；BLE 页面流程仍需最终浏览器复验。
 
 ## 首次配网 / 连接
 

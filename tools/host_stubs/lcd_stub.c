@@ -1,5 +1,10 @@
 #include "lcd.h"
 
+/* Test probe: record the last scaled sprite blit so UI tests can assert which
+ * character frame was actually drawn. Harmless for other host tests. */
+const uint8_t *lcd_stub_last_scaled_sprite;
+int lcd_stub_last_scaled_scale;
+
 uint16_t lcd_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
     (void)r;
@@ -82,12 +87,12 @@ void lcd_blit_indexed_scaled(int anchor_cx, int anchor_bottom_y,
     (void)anchor_bottom_y;
     (void)src_w;
     (void)src_h;
-    (void)scale_x_pct;
     (void)scale_y_pct;
-    (void)indices;
     (void)palette;
     (void)palette_len;
     (void)transparent_index;
+    lcd_stub_last_scaled_sprite = indices;
+    lcd_stub_last_scaled_scale = scale_x_pct;
 }
 
 void lcd_flush(void) {}

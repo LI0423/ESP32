@@ -1216,7 +1216,7 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
      * 8. Hunger -> hungry expression
      * 9. Low mood in companion/break -> bored/lonely expression
      * 10. Companion/break default -> current growth-stage body
-     * 11. Focus -> stage year-ring focus; celebrate -> stage year-ring body
+     * 11. Focus -> current growth-stage body (full grown appearance), with focus HUD
      */
     /* Natural autonomous blink (~every 3.6s, occasional double-blink) & 2-frame action loops. */
     uint32_t bm = tick10 % 38u;
@@ -1289,7 +1289,10 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
         /* Celebrate stays on the stage year-ring. deskpal-char-complete is not selected. */
         id = stage_sprite(state->pet.stage, blink);
     } else if (state->phase == COMPANION_PHASE_FOCUS) {
-        id = blink ? DESKPAL_SPRITE_FOCUS_BLINK : DESKPAL_SPRITE_FOCUS;
+        /* Keep the full grown body in focus so the avatar always matches the
+         * current growth stage; the countdown, progress bar and spark carry
+         * the focus context instead of a separate squint frame. */
+        id = stage_sprite(state->pet.stage, blink);
     }
 
     /* Procedural living motion (10 FPS, zero extra flash). */

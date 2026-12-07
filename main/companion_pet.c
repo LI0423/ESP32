@@ -226,6 +226,12 @@ static void roll_daily_quirk(companion_pet_t *pet, int32_t today)
     pet->night_focus_tonight = 0;
     pet->bond_gained_today = 0;
     pet->reunion_used_today = false;
+    /* A gentle daily baseline: enough for three meals without requiring focus.
+     * Focus fruit is surplus/growth, not a survival gate. */
+    if (pet->food > COMPANION_PET_FOOD_MAX - COMPANION_PET_DAILY_RATION)
+        pet->food = COMPANION_PET_FOOD_MAX;
+    else
+        pet->food += COMPANION_PET_DAILY_RATION;
     /* Deterministic daily quirk from calendar day: 1..4. */
     uint8_t q = (uint8_t)(1u + ((uint32_t)today % 4u));
     pet->daily_quirk = q;
@@ -280,6 +286,14 @@ bool companion_pet_tick(companion_pet_t *pet, uint32_t elapsed_seconds, bool sle
         return false;
     }
 
+    /* Zero-guilt migration: hunger no longer causes sickness. Clear a legacy
+     * starvation illness and restore a gentle health floor on the next update. */
+    if (pet->sick && pet->sick_reason == COMPANION_PET_SICK_STARVATION) {
+        pet->sick = false;
+        pet->sick_reason = COMPANION_PET_SICK_NONE;
+        if (pet->health < 65) pet->health = 65;
+    }
+
     pet->satiety_carry_seconds += elapsed_seconds;
     /* Three-meals-a-day rhythm: awake -9/h (400s), Foodie -20% (500s / -7.2/h), Cozy Day (480s). */
     uint32_t satiety_period = sleeping ? 1800u : 400u;
@@ -313,16 +327,10 @@ bool companion_pet_tick(companion_pet_t *pet, uint32_t elapsed_seconds, bool sle
     pet->health_carry_seconds += elapsed_seconds;
     while (pet->health_carry_seconds >= 3600u) {
         pet->health_carry_seconds -= 3600u;
-        if (pet->satiety == 0 || pet->satiety < 20) {
-            if (pet->health > 10) pet->health--;
-        } else if (!pet->sick && pet->satiety > 40 && pet->health < 100) {
+        if (!pet->sick && pet->satiety > 40 && pet->health < 100) {
             pet->health++;
         }
     }
-    if (pet->satiety == 0 && pet->hungry_since_epoch > 0 &&
-        now_epoch >= pet->hungry_since_epoch &&
-        (uint64_t)(now_epoch - pet->hungry_since_epoch) >= 6u * 60u * 60u)
-        make_sick(pet, COMPANION_PET_SICK_STARVATION);
 
     pet->hygiene_carry_seconds += elapsed_seconds;
     uint32_t hygiene_period = sleeping ? 7200u : 1800u;
@@ -489,7 +497,7 @@ companion_pet_action_result_t companion_pet_feed_ex(companion_pet_t *pet, bool t
     int mood_gain = 1 + (on_time_meal ? 5 : 0) + (in_break ? 4 : 0);
     if (pet->personality == COMPANION_PET_PERSONALITY_FOODIE) mood_gain *= 2;
     pet->xp = clamp_xp(pet->xp + xp_gain);
-    pet->satiety = clamp_u8((int)pet->satiety + 35);
+    pet->satiety = clamp_u8((int)pet->satiety + COMPANION_PET_FEED_SATIETY);
     pet->mood = clamp_u8((int)pet->mood + mood_gain);
     add_bond(pet, on_time_meal ? 5u : 3u, reunion);
     pet->hungry_since_epoch = 0;
@@ -675,6 +683,14 @@ bool companion_pet_on_focus_completed_ex(companion_pet_t *pet, bool *bonus_food_
 void companion_pet_on_focus_completed(companion_pet_t *pet)
 {
     companion_pet_on_focus_completed_ex(pet, NULL);
+}
+
+bool companion_pet_focus_warmth(companion_pet_t *pet)
+{
+    if (!pet || pet->satiety >= 30) return false;
+    pet->satiety = clamp_u8((int)pet->satiety + COMPANION_PET_FOCUS_WARMTH);
+    pet->hungry_since_epoch = 0;
+    return true;
 }
 
 companion_vitality_t companion_pet_vitality(const companion_pet_t *pet)

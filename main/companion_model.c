@@ -597,6 +597,13 @@ void companion_model_start_focus(bool continuous)
      * or when the user chooses standby-until-morning.
      */
     start_focus_locked(true, continuous);
+    /* If the pet is hungry, a little warm light meets it before the timer
+     * starts. This is not inventory: it only prevents a hungry 25-minute
+     * session, and it is part of starting focus. */
+    if (companion_pet_focus_warmth(&s_pet)) {
+        set_notice_locked(COMPANION_NOTICE_FOCUS_WARMTH);
+        s_persist_request = true;
+    }
     if (s_state.time_valid)
         companion_pet_note_interaction(&s_pet, true, (int64_t)time(NULL));
     sync_state_locked();

@@ -15,6 +15,9 @@ extern "C" {
 #define COMPANION_PET_BOND_MAX 1000u
 #define COMPANION_PET_BOND_DAILY_CAP 30u
 #define COMPANION_PET_EPOCH_MAX 0xffffffffLL
+#define COMPANION_PET_DAILY_RATION 3u
+#define COMPANION_PET_FEED_SATIETY 50u
+#define COMPANION_PET_FOCUS_WARMTH 30u
 
 #define COMPANION_PET_FEED_COOLDOWN_SECONDS (10u * 60u)
 #define COMPANION_PET_MEDICINE_COOLDOWN_SECONDS (6u * 60u * 60u)
@@ -150,6 +153,7 @@ void companion_pet_note_night_focus(companion_pet_t *pet);
 void companion_pet_on_goal_met(companion_pet_t *pet);
 void companion_pet_on_focus_completed(companion_pet_t *pet);
 bool companion_pet_on_focus_completed_ex(companion_pet_t *pet, bool *bonus_food_out);
+bool companion_pet_focus_warmth(companion_pet_t *pet);
 
 companion_vitality_t companion_pet_vitality(const companion_pet_t *pet);
 const char *companion_pet_stage_name(companion_pet_stage_t stage);

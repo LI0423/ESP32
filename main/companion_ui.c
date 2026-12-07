@@ -742,6 +742,7 @@ static bool is_joyful_state(const companion_state_t *state)
          state->notice == COMPANION_NOTICE_CURED ||
          state->notice == COMPANION_NOTICE_BOND_UP ||
          state->notice == COMPANION_NOTICE_REUNION ||
+         state->notice == COMPANION_NOTICE_FOCUS_WARMTH ||
          state->notice == COMPANION_NOTICE_FOCUS_BONUS))
         return true;
     if (state->pet_action_seconds > 0 &&
@@ -1243,6 +1244,7 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
                     state->notice == COMPANION_NOTICE_REUNION ||
                     state->notice == COMPANION_NOTICE_GOAL_MET ||
                     state->notice == COMPANION_NOTICE_CURED ||
+                    state->notice == COMPANION_NOTICE_FOCUS_WARMTH ||
                     state->notice == COMPANION_NOTICE_FOCUS_BONUS)) {
             id = action_f2 ? DESKPAL_SPRITE_BABY_HAPPY2 : DESKPAL_SPRITE_BABY;
         } else if (state->lonely || state->vitality != COMPANION_VITALITY_FULL) {
@@ -1263,6 +1265,7 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
         id = sleep_f2 ? DESKPAL_SPRITE_SLEEP_2 : DESKPAL_SPRITE_SLEEP;
     } else if (state->notice_seconds > 0 &&
                (state->notice == COMPANION_NOTICE_FOCUS_BONUS ||
+                state->notice == COMPANION_NOTICE_FOCUS_WARMTH ||
                 state->notice == COMPANION_NOTICE_CURED ||
                 state->notice == COMPANION_NOTICE_BOND_UP ||
                 state->notice == COMPANION_NOTICE_REUNION ||
@@ -1562,6 +1565,7 @@ static const char *notice_label(const companion_state_t *state)
     switch (state->notice) {
     case COMPANION_NOTICE_REUNION:         return "MISSED YOU!";
     case COMPANION_NOTICE_FOCUS_REWARD:    return "+20XP +1FOOD";
+    case COMPANION_NOTICE_FOCUS_WARMTH:    return "WARM LIGHT!";
     case COMPANION_NOTICE_FOCUS_BONUS:     return "+25XP BONUS!";
     case COMPANION_NOTICE_MEDICINE_REWARD: return "+1 MEDICINE";
     case COMPANION_NOTICE_BOND_UP:         return "BOND UP!";

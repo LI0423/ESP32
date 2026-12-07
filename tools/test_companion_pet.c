@@ -82,7 +82,7 @@ static void test_time_decay_and_sleep(void)
     assert(pet.satiety == 80 && pet.last_update_epoch == base);
 }
 
-static void test_starvation_medicine_and_health_floor(void)
+static void test_hunger_is_soft_and_legacy_starvation_cures(void)
 {
     int64_t base = epoch_of(make_local(2026, 11, 25, 10, 0));
     companion_pet_t pet;
@@ -94,26 +94,38 @@ static void test_starvation_medicine_and_health_floor(void)
     assert(pet.satiety == 0 && pet.hungry_since_epoch == base + 400);
     assert(!pet.sick);
 
+    /* Hunger is a mood/energy signal now: no sickness and no health drain. */
     companion_pet_catch_up(&pet, false, true, base + 6 * 3600 + 400);
-    assert(pet.sick && pet.sick_reason == COMPANION_PET_SICK_STARVATION);
-    assert(pet.health == 10); /* sickness and the health floor are non-lethal */
-
+    assert(!pet.sick && pet.health == 100);
     companion_pet_catch_up(&pet, false, true, base + 30 * 3600);
-    assert(pet.health == 10 && pet.sick);
-    assert(companion_pet_vitality(&pet) == COMPANION_VITALITY_SICK);
+    assert(!pet.sick && pet.health == 100);
+    assert(companion_pet_vitality(&pet) == COMPANION_VITALITY_HUNGRY);
+    assert(companion_pet_medicine(&pet, true, base + 30 * 3600) ==
+           COMPANION_PET_ACTION_NOT_SICK);
 
-    int64_t treat = base + 30 * 3600;
-    assert(companion_pet_medicine(&pet, true, treat) == COMPANION_PET_ACTION_OK);
-    assert(!pet.sick && pet.health == 55 && pet.medicine == 1 && pet.xp == 10);
-    assert(pet.hungry_since_epoch == treat); /* fresh window, not the old one */
+    /* Legacy saves that are already sick from starvation are gently cured. */
+    pet.sick = true;
+    pet.sick_reason = COMPANION_PET_SICK_STARVATION;
+    pet.health = 10;
+    pet.last_update_epoch = base + 30 * 3600;
+    assert(companion_pet_catch_up(&pet, false, true, base + 30 * 3600 + 1));
+    assert(!pet.sick && pet.health >= 65);
 
-    /* A treated pet must stay healthy on the very next 1 Hz tick. */
-    companion_pet_tick(&pet, 1, false, true, treat + 1);
-    assert(!pet.sick && pet.health == 55);
-
+    /* Medicine still cures other sicknesses and keeps its cooldown. */
     pet.sick = true;
     pet.sick_reason = COMPANION_PET_SICK_OVERFEED;
-    assert(companion_pet_medicine(&pet, true, treat + 60) == COMPANION_PET_ACTION_COOLDOWN);
+    pet.health = 10;
+    pet.medicine = 1;
+    pet.last_medicine_epoch = 0;
+    int64_t treat = base + 30 * 3600 + 2;
+    assert(companion_pet_medicine(&pet, true, treat) == COMPANION_PET_ACTION_OK);
+    assert(!pet.sick && pet.health == 55 && pet.medicine == 0);
+    pet.sick = true;
+    pet.sick_reason = COMPANION_PET_SICK_OVERFEED;
+    pet.medicine = 1;
+    pet.last_medicine_epoch = treat;
+    assert(companion_pet_medicine(&pet, true, treat + 60) ==
+           COMPANION_PET_ACTION_COOLDOWN);
     assert(pet.medicine == 1);
 }
 
@@ -228,9 +240,26 @@ static void test_focus_economy(void)
     meal.satiety = 40;
     meal.mood = 50;
     assert(companion_pet_feed_ex(&meal, true, base, true) == COMPANION_PET_ACTION_OK);
-    assert(meal.satiety == 75 && meal.mood == 60 && meal.xp == 8); /* +1 base +5 on-time +4 break */
+    assert(meal.satiety == 90 && meal.mood == 60 && meal.xp == 8); /* +1 base +5 on-time +4 break */
     assert(companion_pet_play_ex(&meal, true, base + 1, true) == COMPANION_PET_ACTION_OK);
-    assert(meal.satiety == 75 && meal.mood == 82 && meal.xp == 20); /* break play costs 0 satiety */
+    assert(meal.satiety == 90 && meal.mood == 82 && meal.xp == 20); /* break play costs 0 satiety */
+}
+
+static void test_daily_ration_and_focus_warmth(void)
+{
+    companion_pet_t pet;
+    companion_pet_reset(&pet);
+    uint8_t food_before = pet.food;
+    companion_pet_roll_day(&pet, 20261125, 0); /* not a LUCKY_SNACK day */
+    assert(pet.daily_quirk != COMPANION_PET_QUIRK_LUCKY_SNACK);
+    assert(pet.food == food_before + COMPANION_PET_DAILY_RATION);
+
+    pet.satiety = 10;
+    pet.hungry_since_epoch = 12345;
+    assert(companion_pet_focus_warmth(&pet));
+    assert(pet.satiety == 10 + COMPANION_PET_FOCUS_WARMTH);
+    assert(pet.hungry_since_epoch == 0);
+    assert(!companion_pet_focus_warmth(&pet)); /* already out of hunger */
 }
 
 static void test_growth_requires_age_and_xp(void)
@@ -290,7 +319,7 @@ static void test_offline_cap_and_night_sleep(void)
     assert(short_gap.hygiene == long_gap.hygiene);
     assert(short_gap.mood == long_gap.mood);
     assert(long_gap.age_days == 3 && short_gap.age_days == 2);
-    assert(short_gap.sick && short_gap.health == 10); /* neglected, never dead */
+    assert(!short_gap.sick && short_gap.health == 100); /* hunger is soft, never lethal */
 
     companion_pet_t night;
     companion_pet_reset(&night);
@@ -381,9 +410,9 @@ static void test_phase2_bond_personality_quirk_and_fatigue(void)
     uint8_t food_before = qpet.food;
     companion_pet_roll_day(&qpet, lucky_day, 0);
     assert(qpet.daily_quirk == COMPANION_PET_QUIRK_LUCKY_SNACK);
-    assert(qpet.food == food_before + 1u);
+    assert(qpet.food == food_before + 4u); /* 3 daily ration + 1 lucky snack */
     companion_pet_roll_day(&qpet, lucky_day, 0);
-    assert(qpet.food == food_before + 1u); /* idempotent same day */
+    assert(qpet.food == food_before + 4u); /* idempotent same day */
 
     /* Adult personality lock-in: Night Owl when night_focus_count >= 4. */
     companion_pet_t owl;
@@ -462,7 +491,8 @@ int main(void)
 {
     test_defaults_and_validation();
     test_time_decay_and_sleep();
-    test_starvation_medicine_and_health_floor();
+    test_hunger_is_soft_and_legacy_starvation_cures();
+    test_daily_ration_and_focus_warmth();
     test_overfeeding_is_deterministic();
     test_dirt_sickness_and_cleaning();
     test_care_rewards_and_cooldowns();

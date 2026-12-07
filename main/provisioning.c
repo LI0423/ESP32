@@ -197,7 +197,7 @@ static const char HTML_PAGE[] =
 "control:'4c525443-0045-4c42-006c-61506b736544',event:'544e5645-0045-4c42-006c-61506b736544',"
 "token:'4e4b4f54-0045-4c42-006c-61506b736544',config:'464e4f43-0045-4c42-006c-61506b736544'};"
 "let device,server,svc,bleReady=false,bleAuthed=false,chars={},pending={},phaseNow='companion',satietyNow=100;"
-"const EN=['ok','它刚吃饱或玩累啦，等一会儿再试','窗台上的果粒没了，专注一会儿就有了',"
+"const EN=['ok','它刚吃饱或玩累啦，等一会儿再试','窗台上的果粒没了，等晨露凝出来，或专注一会儿就有了',"
 "'晚安糖用完了','它现在好好的，不需要药','它现在需要安静休息','肚肚已经圆滚滚啦，先歇一会儿吧',"
 "'时间还没对好，稍等一下'];"
 "const RN=['ok','cooldown','no_food','no_medicine','not_sick','too_sick','overfed','no_time'];"

@@ -24,6 +24,7 @@ typedef struct {
     bool playful;
     bool study;
     bool cuddly;
+    uint8_t satiety;
 } behavior_context_t;
 
 static uint32_t xs32(uint32_t *state)
@@ -75,6 +76,7 @@ static void build_context(const companion_state_t *state, behavior_context_t *ct
     ctx->night = ctx->hour >= 20 || ctx->hour < 6;
     ctx->rain = state->weather == COMPANION_WEATHER_RAIN;
     ctx->snow = state->weather == COMPANION_WEATHER_SNOW;
+    ctx->satiety = state->pet.satiety;
     ctx->cozy = state->pet.daily_quirk == COMPANION_PET_QUIRK_COZY_DAY;
     ctx->playful = state->pet.daily_quirk == COMPANION_PET_QUIRK_PLAYFUL_DAY;
     ctx->study = state->pet.daily_quirk == COMPANION_PET_QUIRK_STUDY_SPARK;
@@ -203,7 +205,8 @@ static void update_needs(companion_behavior_t *b, const companion_state_t *state
     /* Slow, smoothed mood noise. Teen gets the largest amplitude because its
      * stage is meant to feel contradictory, not random per frame. */
     if ((xs32(&b->rng) % 10u) == 0u) {
-        int amplitude = ctx->teen ? 12 : (ctx->baby ? 3 : 6);
+        int amplitude = ctx->teen ? (state->pet.xp < 385u ? 16 : 8)
+                                 : (ctx->baby ? 3 : 6);
         b->mood_noise = (int8_t)((int)(xs32(&b->rng) % (uint32_t)(amplitude * 2 + 1)) - amplitude);
     }
     approach += b->mood_noise;
@@ -226,40 +229,54 @@ static void update_needs(companion_behavior_t *b, const companion_state_t *state
     }
 }
 
-static bool behavior_allowed(const companion_state_t *state)
+static bool behavior_phase_ok(const companion_state_t *state)
 {
     if (!state) return false;
     if (state->phase != COMPANION_PHASE_COMPANION) return false;
     if (state->pet_action_seconds > 0 || state->notice_seconds > 0) return false;
+    return true;
+}
+
+static bool behavior_content_ok(const companion_state_t *state)
+{
+    if (!state) return false;
     if (state->vitality != COMPANION_VITALITY_FULL) return false;
     if (state->lonely || state->pet.hygiene < 20 || state->pet.mood < 45) return false;
     return true;
 }
 
-static bool behavior_gate(companion_behavior_id_t id, const behavior_context_t *ctx)
+static bool behavior_gate(companion_behavior_id_t id, const behavior_context_t *ctx,
+                          bool content_ok)
 {
     switch (id) {
     case COMPANION_BEHAVIOR_SETTLE:
-    case COMPANION_BEHAVIOR_NAP:
+    case COMPANION_BEHAVIOR_RETURN_TO_SAFE:
         return true;
+    case COMPANION_BEHAVIOR_NAP:
+        return content_ok;
     case COMPANION_BEHAVIOR_POT_CURIOUS:
-        return ctx->baby;
+        return content_ok && ctx->baby;
     case COMPANION_BEHAVIOR_LOOK_AT_USER:
     case COMPANION_BEHAVIOR_WINDOW_WATCH:
     case COMPANION_BEHAVIOR_PEEK:
     case COMPANION_BEHAVIOR_WANDER:
     case COMPANION_BEHAVIOR_SELF_PLAY:
     case COMPANION_BEHAVIOR_YAWN:
-        return !ctx->baby;
+        return content_ok && !ctx->baby;
+    case COMPANION_BEHAVIOR_WEATHER_WATCH:
+        return content_ok && !ctx->baby && (ctx->rain || ctx->snow);
+    case COMPANION_BEHAVIOR_SNACK_LOOK:
+        return content_ok && !ctx->baby && ctx->satiety < 45u;
     case COMPANION_BEHAVIOR_PERSONALITY_RITUAL:
-        return ctx->adult;
+        return content_ok && ctx->adult;
     default:
-        return false; /* later phases: groom/sill/snack/weather/reverse care */
+        return false;
     }
 }
 
 static int behavior_score(companion_behavior_id_t id, const companion_behavior_t *b,
-                          const companion_state_t *state, const behavior_context_t *ctx)
+                          const companion_state_t *state, const behavior_context_t *ctx,
+                          bool content_ok)
 {
     int approach = b->approach;
     int autonomy = b->autonomy;
@@ -298,6 +315,16 @@ static int behavior_score(companion_behavior_id_t id, const companion_behavior_t
         return 35 + autonomy / 5;
     case COMPANION_BEHAVIOR_POT_CURIOUS:
         return 45 + approach / 4;
+    case COMPANION_BEHAVIOR_WEATHER_WATCH:
+        return 28 + autonomy / 4 + (ctx->snow ? 10 : 0) +
+               (ctx->rain ? 5 : 0) + (ctx->teen ? 5 : 0);
+    case COMPANION_BEHAVIOR_SNACK_LOOK:
+        return (45 - satiety) * 2 + approach / 5;
+    case COMPANION_BEHAVIOR_RETURN_TO_SAFE:
+        if (!content_ok) {
+            return 70 + (100 - b->comfort) / 2 + b->return_home / 4;
+        }
+        return b->return_home * 4 / 10 + (100 - autonomy) / 5 - 20;
     default:
         return -1000;
     }
@@ -316,6 +343,9 @@ static uint32_t behavior_duration(companion_behavior_t *b, companion_behavior_id
     case COMPANION_BEHAVIOR_YAWN:         return 4800;
     case COMPANION_BEHAVIOR_PERSONALITY_RITUAL: return rand_between(b, 8000, 12000);
     case COMPANION_BEHAVIOR_POT_CURIOUS:  return rand_between(b, 4000, 6000);
+    case COMPANION_BEHAVIOR_WEATHER_WATCH: return rand_between(b, 8000, 12000);
+    case COMPANION_BEHAVIOR_SNACK_LOOK:   return rand_between(b, 4000, 6000);
+    case COMPANION_BEHAVIOR_RETURN_TO_SAFE: return rand_between(b, 6000, 10000);
     case COMPANION_BEHAVIOR_REACT_TO_CARE: return 3000;
     default:                              return 6000;
     }
@@ -327,6 +357,7 @@ static int8_t behavior_direction(companion_behavior_t *b, companion_behavior_id_
         return (xs32(&b->rng) & 1u) ? -1 : 1;
     }
     if (id == COMPANION_BEHAVIOR_PEEK) return 1;
+    if (id == COMPANION_BEHAVIOR_SNACK_LOOK) return 1;
     return 0;
 }
 
@@ -355,12 +386,16 @@ static uint32_t behavior_cooldown_ms(companion_behavior_id_t id)
     case COMPANION_BEHAVIOR_YAWN:              return 45000;
     case COMPANION_BEHAVIOR_PERSONALITY_RITUAL:return 60000;
     case COMPANION_BEHAVIOR_POT_CURIOUS:       return 20000;
+    case COMPANION_BEHAVIOR_WEATHER_WATCH:     return 30000;
+    case COMPANION_BEHAVIOR_SNACK_LOOK:        return 40000;
+    case COMPANION_BEHAVIOR_RETURN_TO_SAFE:    return 30000;
     default:                                   return 0;
     }
 }
 
 static void select_behavior(companion_behavior_t *b, const companion_state_t *state,
-                            const behavior_context_t *ctx, uint32_t now_ms)
+                            const behavior_context_t *ctx, uint32_t now_ms,
+                            bool content_ok)
 {
     int best_score = -1000;
     companion_behavior_id_t best = COMPANION_BEHAVIOR_SETTLE;
@@ -375,10 +410,10 @@ static void select_behavior(companion_behavior_t *b, const companion_state_t *st
 
     for (int id = 0; id < COMPANION_BEHAVIOR_COUNT; id++) {
         companion_behavior_id_t candidate = (companion_behavior_id_t)id;
-        if (!behavior_gate(candidate, ctx)) continue;
+        if (!behavior_gate(candidate, ctx, content_ok)) continue;
         if (candidate != COMPANION_BEHAVIOR_SETTLE &&
             (int32_t)(b->cooldown_until[id] - now_ms) > 0) continue;
-        int score = behavior_score(candidate, b, state, ctx);
+        int score = behavior_score(candidate, b, state, ctx, content_ok);
         score += (int)(xs32(&b->rng) % 11u) - 5;
         if (candidate == (companion_behavior_id_t)b->current &&
             b->current != COMPANION_BEHAVIOR_SETTLE) {
@@ -429,7 +464,7 @@ void companion_behavior_tick(companion_behavior_t *b, const companion_state_t *s
         return;
     }
 
-    if (!behavior_allowed(state)) {
+    if (!behavior_phase_ok(state)) {
         b->react_pending = false;
         b->current = COMPANION_BEHAVIOR_SETTLE;
         b->started_ms = now_ms;
@@ -438,15 +473,27 @@ void companion_behavior_tick(companion_behavior_t *b, const companion_state_t *s
         return;
     }
 
+    bool content_ok = behavior_content_ok(state);
+    if (!content_ok) {
+        b->react_pending = false;
+        if (b->current != COMPANION_BEHAVIOR_SETTLE &&
+            b->current != COMPANION_BEHAVIOR_RETURN_TO_SAFE) {
+            start_behavior(b, COMPANION_BEHAVIOR_RETURN_TO_SAFE, now_ms);
+            return;
+        }
+    }
+
     if (b->react_pending) {
         b->react_pending = false;
-        start_behavior(b, COMPANION_BEHAVIOR_REACT_TO_CARE, now_ms);
-        return;
+        if (content_ok) {
+            start_behavior(b, COMPANION_BEHAVIOR_REACT_TO_CARE, now_ms);
+            return;
+        }
     }
 
     if (b->duration_ms == 0 ||
         (int32_t)(now_ms - (b->started_ms + b->duration_ms)) >= 0) {
-        select_behavior(b, state, &ctx, now_ms);
+        select_behavior(b, state, &ctx, now_ms, content_ok);
     }
 }
 

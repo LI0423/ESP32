@@ -141,6 +141,55 @@ static void test_behavior_has_variety(void)
     assert(changes >= 5);
 }
 
+static void test_weather_watch(void)
+{
+    companion_state_t state = make_state(COMPANION_PET_STAGE_CHILD);
+    state.weather = COMPANION_WEATHER_RAIN;
+    state.pet.bond = 0;
+    companion_behavior_t behavior;
+    companion_behavior_init(&behavior, 17);
+
+    bool saw_weather = false;
+    for (uint32_t t = 0; t <= 180000; t += 100) {
+        companion_behavior_tick(&behavior, &state, t);
+        companion_behavior_view_t view = companion_behavior_view(&behavior, t);
+        if (view.id == COMPANION_BEHAVIOR_WEATHER_WATCH) saw_weather = true;
+    }
+    assert(saw_weather);
+}
+
+static void test_return_to_safe_when_unwell(void)
+{
+    companion_state_t state = make_state(COMPANION_PET_STAGE_CHILD);
+    state.vitality = COMPANION_VITALITY_SICK;
+    state.pet.sick = true;
+    state.pet.sick_reason = COMPANION_PET_SICK_DIRT;
+    state.pet.hygiene = 10;
+    companion_behavior_t behavior;
+    companion_behavior_init(&behavior, 23);
+
+    companion_behavior_tick(&behavior, &state, 0);
+    companion_behavior_view_t view = companion_behavior_view(&behavior, 0);
+    assert(view.id == COMPANION_BEHAVIOR_RETURN_TO_SAFE);
+}
+
+static void test_snack_look_when_hungry(void)
+{
+    companion_state_t state = make_state(COMPANION_PET_STAGE_CHILD);
+    state.pet.satiety = 35;
+    state.pet.bond = 0;
+    companion_behavior_t behavior;
+    companion_behavior_init(&behavior, 31);
+
+    bool saw_snack = false;
+    for (uint32_t t = 0; t <= 180000; t += 100) {
+        companion_behavior_tick(&behavior, &state, t);
+        companion_behavior_view_t view = companion_behavior_view(&behavior, t);
+        if (view.id == COMPANION_BEHAVIOR_SNACK_LOOK) saw_snack = true;
+    }
+    assert(saw_snack);
+}
+
 static void test_needs_stay_bounded(void)
 {
     companion_state_t state = make_state(COMPANION_PET_STAGE_TEEN);
@@ -166,6 +215,9 @@ int main(void)
     test_react_to_care();
     test_deterministic_seed();
     test_behavior_has_variety();
+    test_weather_watch();
+    test_return_to_safe_when_unwell();
+    test_snack_look_when_hungry();
     test_needs_stay_bounded();
     puts("companion behavior tests passed");
     return 0;

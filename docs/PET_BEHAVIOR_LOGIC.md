@@ -3,7 +3,7 @@
 > 文档定位：只描述**行为决策**，不涉及屏幕布局、颜色、控件或新 UI。
 > 行为层输出语义意图，现有渲染层负责映射到已有精灵。
 >
-> 当前状态：**Phase 0 + Phase 1 已实现**（`main/companion_behavior.c/h`）。
+> 当前状态：**Phase 0 + Phase 1 + Phase 2 已实现**（`main/companion_behavior.c/h`）。
 
 ## 1. 目标
 
@@ -87,12 +87,14 @@ TEEN 前半/后半按阶段内 XP 进度切分，不改成长门槛。
 | `REACT_TO_CARE` | 全部 | ✅ | 照护成功后 3 秒 |
 | `GROOM` | CHILD+ | ⏳ Phase 3 | 清洁偏低 |
 | `SILL_INSPECT` | CHILD+ | ⏳ Phase 3 | 微记忆 |
-| `SNACK_LOOK` | 全部 | ⏳ Phase 3 | 饱食偏低 |
-| `WEATHER_WATCH` | CHILD+ | ⏳ Phase 2 | 雨雪 |
-| `RETURN_TO_SAFE` | 全部 | ⏳ Phase 2 | 低舒适/生病 |
+| `SNACK_LOOK` | CHILD+ | ✅ Phase 2 | 饱食偏低 |
+| `WEATHER_WATCH` | CHILD+ | ✅ Phase 2 | 雨雪 |
+| `RETURN_TO_SAFE` | 全部 | ✅ Phase 2 | 低舒适/生病 |
 | `REVERSE_CARE` | GOLDEN | ⏳ Phase 4 | 流金期 |
 
 BABY 只能执行花盆内行为，不走路。
+
+Phase 2 安全模式：当宠物饥饿/生病/脏污/低心情时，行为层不再完全停摆，而是只允许 `SETTLE` / `RETURN_TO_SAFE`，禁止溜达、玩耍和贴窗；不会覆盖现有的饥饿/生病表情。
 
 ## 6. 选择算法
 
@@ -152,11 +154,13 @@ FOCUS 期间不做自主行为，避免分散注意力；STANDBY 只保留睡眠
 - 相同种子结果可复现
 - 需求值始终在 0–100
 - 180 秒内行为变化 ≥5 次（不会卡死在一个行为）
+- 雨/雪触发 `WEATHER_WATCH`
+- 生病/脏污进入 `RETURN_TO_SAFE`
+- 饱食偏低出现 `SNACK_LOOK`
 
 ## 10. 后续阶段
 
-- **Phase 2**：TEEN 方差、天气行为、`RETURN_TO_SAFE`
-- **Phase 3**：微记忆、`SILL_INSPECT`、`GROOM`、`SNACK_LOOK`
+- **Phase 3**：微记忆、`SILL_INSPECT`、`GROOM`
 - **Phase 4**：GOLDEN 反向照顾
 
 ## 11. 非目标

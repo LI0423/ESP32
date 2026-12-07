@@ -461,6 +461,7 @@ typedef enum {
     VIG_GAZE,
     VIG_NAP,
     VIG_REST,
+    VIG_GROOM,
 } idle_vignette_t;
 
 typedef struct {
@@ -545,6 +546,8 @@ static idle_vignette_t behavior_vignette(companion_behavior_id_t id, int8_t dire
     case COMPANION_BEHAVIOR_PEEK:           return VIG_PEEK_RIGHT;
     case COMPANION_BEHAVIOR_WEATHER_WATCH:  return VIG_GAZE;
     case COMPANION_BEHAVIOR_SNACK_LOOK:     return VIG_GAZE;
+    case COMPANION_BEHAVIOR_SILL_INSPECT:   return VIG_PEEK_RIGHT;
+    case COMPANION_BEHAVIOR_GROOM:          return VIG_GROOM;
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE: return VIG_REST;
     case COMPANION_BEHAVIOR_WANDER:
         return direction < 0 ? VIG_STROLL_LEFT : VIG_STROLL_RIGHT;
@@ -599,6 +602,11 @@ static void update_idle_vignette(const companion_state_t *state, uint32_t tick10
     }
     case VIG_REST: {
         *dy_out = 1;
+        break;
+    }
+    case VIG_GROOM: {
+        *id_inout = ((el / 6u) & 1u) ? DESKPAL_SPRITE_ACTION_CLEAN_2
+                                     : DESKPAL_SPRITE_ACTION_CLEAN;
         break;
     }
     case VIG_NAP: {

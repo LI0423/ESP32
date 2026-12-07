@@ -25,6 +25,7 @@ typedef struct {
     bool study;
     bool cuddly;
     uint8_t satiety;
+    uint8_t hygiene;
 } behavior_context_t;
 
 static uint32_t xs32(uint32_t *state)
@@ -41,6 +42,89 @@ static uint32_t rand_between(companion_behavior_t *b, uint32_t lo, uint32_t hi)
 {
     if (hi <= lo) return lo;
     return lo + xs32(&b->rng) % (hi - lo + 1u);
+}
+
+static void memory_decay_if_new_day(companion_behavior_t *b, const companion_state_t *state)
+{
+    if (!b || !state || state->day_key <= 0) return;
+    if (b->memory_day == state->day_key) return;
+    b->memory_day = state->day_key;
+    for (size_t i = 0; i < sizeof(b->memory) / sizeof(b->memory[0]); i++) {
+        if (b->memory[i].weight > 40u) b->memory[i].weight -= 40u;
+        else b->memory[i].weight = 0u;
+    }
+}
+
+static void memory_note(companion_behavior_t *b, const companion_state_t *state,
+                        companion_behavior_memory_kind_t kind)
+{
+    if (!b || !state || kind <= COMPANION_MEMORY_NONE || kind >= COMPANION_MEMORY_COUNT)
+        return;
+    memory_decay_if_new_day(b, state);
+    for (size_t i = 0; i < sizeof(b->memory) / sizeof(b->memory[0]); i++) {
+        if (b->memory[i].kind == (uint8_t)kind) {
+            b->memory[i].weight = 100u;
+            b->memory[i].day = state->day_key;
+            return;
+        }
+    }
+    size_t slot = b->memory_head % (sizeof(b->memory) / sizeof(b->memory[0]));
+    b->memory[slot].kind = (uint8_t)kind;
+    b->memory[slot].weight = 100u;
+    b->memory[slot].day = state->day_key;
+    b->memory_head = (uint8_t)((slot + 1u) % (sizeof(b->memory) / sizeof(b->memory[0])));
+}
+
+uint8_t companion_behavior_memory_weight(const companion_behavior_t *b,
+                                          companion_behavior_memory_kind_t kind)
+{
+    if (!b) return 0;
+    uint8_t best = 0;
+    for (size_t i = 0; i < sizeof(b->memory) / sizeof(b->memory[0]); i++) {
+        if (b->memory[i].kind == (uint8_t)kind && b->memory[i].weight > best)
+            best = b->memory[i].weight;
+    }
+    return best;
+}
+
+static void note_state_events(companion_behavior_t *b, const companion_state_t *state)
+{
+    if (!b || !state) return;
+    memory_decay_if_new_day(b, state);
+
+    if (state->phase == COMPANION_PHASE_CELEBRATE &&
+        b->last_phase != COMPANION_PHASE_CELEBRATE) {
+        memory_note(b, state, COMPANION_MEMORY_FOCUS_DONE);
+    }
+    if (state->notice_seconds > 0 && state->notice != b->last_notice) {
+        switch (state->notice) {
+        case COMPANION_NOTICE_REUNION:
+            memory_note(b, state, COMPANION_MEMORY_REUNION);
+            break;
+        case COMPANION_NOTICE_LEVEL_UP:
+            memory_note(b, state, COMPANION_MEMORY_LEVEL_UP);
+            break;
+        case COMPANION_NOTICE_CURED:
+            memory_note(b, state, COMPANION_MEMORY_CURED);
+            break;
+        default:
+            break;
+        }
+    }
+    if (state->weather != b->last_weather) {
+        if (state->weather == COMPANION_WEATHER_RAIN)
+            memory_note(b, state, COMPANION_MEMORY_RAIN);
+        else if (state->weather == COMPANION_WEATHER_SNOW)
+            memory_note(b, state, COMPANION_MEMORY_SNOW);
+    }
+    if (state->pet.sick && !b->last_sick) memory_note(b, state, COMPANION_MEMORY_SICK);
+    if (!state->pet.sick && b->last_sick) memory_note(b, state, COMPANION_MEMORY_CURED);
+
+    b->last_phase = (uint8_t)state->phase;
+    b->last_weather = (uint8_t)state->weather;
+    b->last_notice = state->notice_seconds > 0 ? (uint8_t)state->notice
+                                               : (uint8_t)COMPANION_NOTICE_NONE;
+    b->last_sick = state->pet.sick;
 }
 
 static void move_toward(uint8_t *value, int target, int step)
@@ -77,6 +161,7 @@ static void build_context(const companion_state_t *state, behavior_context_t *ct
     ctx->rain = state->weather == COMPANION_WEATHER_RAIN;
     ctx->snow = state->weather == COMPANION_WEATHER_SNOW;
     ctx->satiety = state->pet.satiety;
+    ctx->hygiene = state->pet.hygiene;
     ctx->cozy = state->pet.daily_quirk == COMPANION_PET_QUIRK_COZY_DAY;
     ctx->playful = state->pet.daily_quirk == COMPANION_PET_QUIRK_PLAYFUL_DAY;
     ctx->study = state->pet.daily_quirk == COMPANION_PET_QUIRK_STUDY_SPARK;
@@ -267,6 +352,10 @@ static bool behavior_gate(companion_behavior_id_t id, const behavior_context_t *
         return content_ok && !ctx->baby && (ctx->rain || ctx->snow);
     case COMPANION_BEHAVIOR_SNACK_LOOK:
         return content_ok && !ctx->baby && ctx->satiety < 45u;
+    case COMPANION_BEHAVIOR_GROOM:
+        return content_ok && !ctx->baby && ctx->hygiene < 60u;
+    case COMPANION_BEHAVIOR_SILL_INSPECT:
+        return content_ok && !ctx->baby;
     case COMPANION_BEHAVIOR_PERSONALITY_RITUAL:
         return content_ok && ctx->adult;
     default:
@@ -289,7 +378,9 @@ static int behavior_score(companion_behavior_id_t id, const companion_behavior_t
         return 16 + (100 - approach) / 4 + (100 - autonomy) / 4;
     case COMPANION_BEHAVIOR_LOOK_AT_USER:
         return approach * 7 / 10 + state->pet.bond / 50 +
-               (ctx->evening ? 10 : 0) + (ctx->cuddly ? 15 : 0);
+               (ctx->evening ? 10 : 0) + (ctx->cuddly ? 15 : 0) +
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_FOCUS_DONE) / 4 +
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_REUNION) / 4;
     case COMPANION_BEHAVIOR_WINDOW_WATCH:
         return approach * 4 / 10 + autonomy * 4 / 10 +
                ((ctx->rain || ctx->snow) ? 15 : 0) +
@@ -304,7 +395,9 @@ static int behavior_score(companion_behavior_id_t id, const companion_behavior_t
                (ctx->cozy ? 10 : 0);
     case COMPANION_BEHAVIOR_SELF_PLAY:
         return autonomy * 5 / 10 + mood / 4 + boredom / 4 +
-               (ctx->playful ? 20 : 0) - (ctx->cozy ? 10 : 0);
+               (ctx->playful ? 20 : 0) - (ctx->cozy ? 10 : 0) +
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_PLAY) / 5 +
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_LEVEL_UP) / 5;
     case COMPANION_BEHAVIOR_NAP:
         return (100 - satiety) / 2 + (ctx->cozy ? 20 : 0) +
                (ctx->night ? 20 : 0) - (ctx->playful ? 10 : 0) +
@@ -317,12 +410,23 @@ static int behavior_score(companion_behavior_id_t id, const companion_behavior_t
         return 45 + approach / 4;
     case COMPANION_BEHAVIOR_WEATHER_WATCH:
         return 28 + autonomy / 4 + (ctx->snow ? 10 : 0) +
-               (ctx->rain ? 5 : 0) + (ctx->teen ? 5 : 0);
+               (ctx->rain ? 5 : 0) + (ctx->teen ? 5 : 0) +
+               (ctx->rain ? companion_behavior_memory_weight(b, COMPANION_MEMORY_RAIN) / 4 : 0) +
+               (ctx->snow ? companion_behavior_memory_weight(b, COMPANION_MEMORY_SNOW) / 4 : 0);
     case COMPANION_BEHAVIOR_SNACK_LOOK:
-        return (45 - satiety) * 2 + approach / 5;
+        return (45 - satiety) * 3 + approach / 4 +
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_FEED) / 5;
+    case COMPANION_BEHAVIOR_GROOM:
+        return (60 - ctx->hygiene) * 2 + autonomy / 5 -
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_CLEAN) / 5;
+    case COMPANION_BEHAVIOR_SILL_INSPECT:
+        return 8 + companion_behavior_memory_weight(b, COMPANION_MEMORY_FEED) / 2 +
+               companion_behavior_memory_weight(b, COMPANION_MEMORY_PLAY) / 3 +
+               autonomy / 5;
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE:
         if (!content_ok) {
-            return 70 + (100 - b->comfort) / 2 + b->return_home / 4;
+            return 70 + (100 - b->comfort) / 2 + b->return_home / 4 +
+                   companion_behavior_memory_weight(b, COMPANION_MEMORY_SICK) / 5;
         }
         return b->return_home * 4 / 10 + (100 - autonomy) / 5 - 20;
     default:
@@ -345,6 +449,8 @@ static uint32_t behavior_duration(companion_behavior_t *b, companion_behavior_id
     case COMPANION_BEHAVIOR_POT_CURIOUS:  return rand_between(b, 4000, 6000);
     case COMPANION_BEHAVIOR_WEATHER_WATCH: return rand_between(b, 8000, 12000);
     case COMPANION_BEHAVIOR_SNACK_LOOK:   return rand_between(b, 4000, 6000);
+    case COMPANION_BEHAVIOR_GROOM:        return rand_between(b, 5000, 8000);
+    case COMPANION_BEHAVIOR_SILL_INSPECT: return rand_between(b, 5000, 8000);
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE: return rand_between(b, 6000, 10000);
     case COMPANION_BEHAVIOR_REACT_TO_CARE: return 3000;
     default:                              return 6000;
@@ -358,6 +464,7 @@ static int8_t behavior_direction(companion_behavior_t *b, companion_behavior_id_
     }
     if (id == COMPANION_BEHAVIOR_PEEK) return 1;
     if (id == COMPANION_BEHAVIOR_SNACK_LOOK) return 1;
+    if (id == COMPANION_BEHAVIOR_SILL_INSPECT) return 1;
     return 0;
 }
 
@@ -388,6 +495,8 @@ static uint32_t behavior_cooldown_ms(companion_behavior_id_t id)
     case COMPANION_BEHAVIOR_POT_CURIOUS:       return 20000;
     case COMPANION_BEHAVIOR_WEATHER_WATCH:     return 30000;
     case COMPANION_BEHAVIOR_SNACK_LOOK:        return 40000;
+    case COMPANION_BEHAVIOR_GROOM:             return 60000;
+    case COMPANION_BEHAVIOR_SILL_INSPECT:      return 25000;
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE:    return 30000;
     default:                                   return 0;
     }
@@ -439,6 +548,10 @@ void companion_behavior_init(companion_behavior_t *b, uint32_t seed)
     b->autonomy = 40;
     b->comfort = 80;
     b->current = COMPANION_BEHAVIOR_SETTLE;
+    b->last_phase = 0xffu;
+    b->last_weather = 0xffu;
+    b->last_notice = 0xffu;
+    b->memory_day = 0;
     b->initialized = true;
 }
 
@@ -451,9 +564,29 @@ void companion_behavior_tick(companion_behavior_t *b, const companion_state_t *s
     behavior_context_t ctx;
     build_context(state, &ctx);
     update_needs(b, state, &ctx, now_ms);
+    note_state_events(b, state);
 
     /* Care action in progress: suspend autonomy and remember to react after it. */
     if (state->pet_action_seconds > 0) {
+        if (state->pet_action_seconds > b->last_action_sec &&
+            state->pet_action_result == COMPANION_PET_ACTION_OK) {
+            switch (state->pet_action) {
+            case COMPANION_PET_ACTION_FEED:
+                memory_note(b, state, COMPANION_MEMORY_FEED);
+                break;
+            case COMPANION_PET_ACTION_PLAY:
+                memory_note(b, state, COMPANION_MEMORY_PLAY);
+                break;
+            case COMPANION_PET_ACTION_CLEAN:
+                memory_note(b, state, COMPANION_MEMORY_CLEAN);
+                break;
+            case COMPANION_PET_ACTION_MEDICINE:
+                memory_note(b, state, COMPANION_MEMORY_MEDICINE);
+                break;
+            default:
+                break;
+            }
+        }
         if (state->pet_action_result == COMPANION_PET_ACTION_OK)
             b->react_pending = true;
         b->last_action_sec = state->pet_action_seconds;
@@ -463,6 +596,7 @@ void companion_behavior_tick(companion_behavior_t *b, const companion_state_t *s
         b->direction = 0;
         return;
     }
+    b->last_action_sec = 0;
 
     if (!behavior_phase_ok(state)) {
         b->react_pending = false;

@@ -190,6 +190,44 @@ static void test_snack_look_when_hungry(void)
     assert(saw_snack);
 }
 
+static void test_sill_inspect_after_care(void)
+{
+    companion_state_t state = make_state(COMPANION_PET_STAGE_CHILD);
+    companion_behavior_t behavior;
+    companion_behavior_init(&behavior, 51);
+
+    state.pet_action = COMPANION_PET_ACTION_FEED;
+    state.pet_action_seconds = 3;
+    state.pet_action_result = COMPANION_PET_ACTION_OK;
+    companion_behavior_tick(&behavior, &state, 1000);
+    assert(companion_behavior_memory_weight(&behavior, COMPANION_MEMORY_FEED) > 0);
+
+    state.pet_action_seconds = 0;
+    bool saw_sill = false;
+    for (uint32_t t = 2000; t <= 180000; t += 100) {
+        companion_behavior_tick(&behavior, &state, t);
+        companion_behavior_view_t view = companion_behavior_view(&behavior, t);
+        if (view.id == COMPANION_BEHAVIOR_SILL_INSPECT) saw_sill = true;
+    }
+    assert(saw_sill);
+}
+
+static void test_groom_when_dirty(void)
+{
+    companion_state_t state = make_state(COMPANION_PET_STAGE_CHILD);
+    state.pet.hygiene = 30;
+    companion_behavior_t behavior;
+    companion_behavior_init(&behavior, 61);
+
+    bool saw_groom = false;
+    for (uint32_t t = 0; t <= 180000; t += 100) {
+        companion_behavior_tick(&behavior, &state, t);
+        companion_behavior_view_t view = companion_behavior_view(&behavior, t);
+        if (view.id == COMPANION_BEHAVIOR_GROOM) saw_groom = true;
+    }
+    assert(saw_groom);
+}
+
 static void test_needs_stay_bounded(void)
 {
     companion_state_t state = make_state(COMPANION_PET_STAGE_TEEN);
@@ -218,6 +256,8 @@ int main(void)
     test_weather_watch();
     test_return_to_safe_when_unwell();
     test_snack_look_when_hungry();
+    test_sill_inspect_after_care();
+    test_groom_when_dirty();
     test_needs_stay_bounded();
     puts("companion behavior tests passed");
     return 0;

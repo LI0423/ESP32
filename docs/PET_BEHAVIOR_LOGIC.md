@@ -3,7 +3,7 @@
 > 文档定位：只描述**行为决策**，不涉及屏幕布局、颜色、控件或新 UI。
 > 行为层输出语义意图，现有渲染层负责映射到已有精灵。
 >
-> 当前状态：**Phase 0 + Phase 1 + Phase 2 已实现**（`main/companion_behavior.c/h`）。
+> 当前状态：**Phase 0 + Phase 1 + Phase 2 + Phase 3（会话内微记忆）已实现**（`main/companion_behavior.c/h`）。
 
 ## 1. 目标
 
@@ -85,8 +85,8 @@ TEEN 前半/后半按阶段内 XP 进度切分，不改成长门槛。
 | `PERSONALITY_RITUAL` | ADULT | ✅ | 性格、自处 |
 | `POT_CURIOUS` | BABY | ✅ | 凑窗、好奇 |
 | `REACT_TO_CARE` | 全部 | ✅ | 照护成功后 3 秒 |
-| `GROOM` | CHILD+ | ⏳ Phase 3 | 清洁偏低 |
-| `SILL_INSPECT` | CHILD+ | ⏳ Phase 3 | 微记忆 |
+| `GROOM` | CHILD+ | ✅ Phase 3 | 清洁偏低 |
+| `SILL_INSPECT` | CHILD+ | ✅ Phase 3 | 微记忆 |
 | `SNACK_LOOK` | CHILD+ | ✅ Phase 2 | 饱食偏低 |
 | `WEATHER_WATCH` | CHILD+ | ✅ Phase 2 | 雨雪 |
 | `RETURN_TO_SAFE` | 全部 | ✅ Phase 2 | 低舒适/生病 |
@@ -101,15 +101,17 @@ Phase 2 安全模式：当宠物饥饿/生病/脏污/低心情时，行为层不
 每 100ms 读取一次行为视图；行为最短持续 3 秒，正常 4–20 秒。
 
 ```text
-if 阶段不是 COMPANION 或正在照护/通知/饥饿/生病:
+if 阶段不是 COMPANION 或正在照护/通知:
     暂停行为，输出 SETTLE
 else:
-    每秒更新需求
+    每秒更新需求 + 记录微记忆
+    if 内容不安全（饥饿/生病/脏污/低心情）:
+        只允许 SETTLE / RETURN_TO_SAFE
     如果当前行为结束:
         当前行为进入冷却
         对每个候选行为:
             跳过阶段不允许/冷却中的行为
-            score = 基础分 + 需求加权 + 时间/天气/阶段/性格修正 + 噪声
+            score = 基础分 + 需求加权 + 时间/天气/阶段/性格修正 + 微记忆修正 + 噪声
             if 是当前行为: score += 12（滞后）
         选最高分；低于阈值则 SETTLE
         启动新行为，设置时长与方向
@@ -121,13 +123,16 @@ else:
 - **噪声**：xorshift32，可设种子，主机测试可复现。
 - **阶段门控**：BABY 不允许 `WANDER`/`PEEK`/`SELF_PLAY`。
 - **护理反应**：照护成功后，行为层记录 `react_pending`，动作结束后播放 3 秒 `REACT_TO_CARE`。
+- **微记忆**：8 槽事件环，记录喂食/陪玩/清洁/用药/专注完成/重逢/升级/生病/治愈/雨雪；按天衰减 40 点。
+- **记忆偏置**：最近喂食 → `SILL_INSPECT`/`SNACK_LOOK`；最近陪玩 → `SELF_PLAY`/`SILL_INSPECT`；最近专注完成/重逢 → `LOOK_AT_USER`；最近清洁 → `GROOM` 权重降低。
+- **`SILL_INSPECT`**：有喂食/陪玩记忆时，走到右侧窗台查看；`GROOM`：清洁 <60 时自己整理。
 
 ## 7. 优先级与打断
 
 ```text
 1. FOCUS / CELEBRATE / STANDBY：行为层暂停
 2. 照护动作 / 升级通知：行为暂停，结束后 REACT_TO_CARE
-3. 饥饿/生病/低心情/脏污：行为暂停，由现有表情链接管
+3. 饥饿/生病/低心情/脏污：只允许 SETTLE / RETURN_TO_SAFE，由现有表情链接管
 4. 用户互动：行为层继续，但下一次选择会受需求变化影响
 5. 自主行为：正常调度
 ```
@@ -157,10 +162,12 @@ FOCUS 期间不做自主行为，避免分散注意力；STANDBY 只保留睡眠
 - 雨/雪触发 `WEATHER_WATCH`
 - 生病/脏污进入 `RETURN_TO_SAFE`
 - 饱食偏低出现 `SNACK_LOOK`
+- 喂食记忆触发 `SILL_INSPECT`
+- 清洁偏低触发 `GROOM`
 
 ## 10. 后续阶段
 
-- **Phase 3**：微记忆、`SILL_INSPECT`、`GROOM`
+- **Phase 3b**：微记忆 NVS 持久化（当前为会话内 8 槽环）
 - **Phase 4**：GOLDEN 反向照顾
 
 ## 11. 非目标

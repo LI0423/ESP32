@@ -245,6 +245,17 @@ static void test_focus_economy(void)
     assert(meal.satiety == 90 && meal.mood == 82 && meal.xp == 20); /* break play costs 0 satiety */
 }
 
+static void test_golden_is_not_lonely(void)
+{
+    companion_pet_t pet;
+    companion_pet_reset(&pet);
+    pet.stage = COMPANION_PET_STAGE_ADULT;
+    pet.xp = 1500;
+    pet.bond = COMPANION_PET_BOND_MAX;
+    pet.last_interaction_epoch = 100000;
+    assert(!companion_pet_is_lonely(&pet, true, 100000 + 24 * 3600));
+}
+
 static void test_daily_ration_and_focus_warmth(void)
 {
     companion_pet_t pet;
@@ -492,6 +503,7 @@ int main(void)
     test_defaults_and_validation();
     test_time_decay_and_sleep();
     test_hunger_is_soft_and_legacy_starvation_cures();
+    test_golden_is_not_lonely();
     test_daily_ration_and_focus_warmth();
     test_overfeeding_is_deterministic();
     test_dirt_sickness_and_cleaning();

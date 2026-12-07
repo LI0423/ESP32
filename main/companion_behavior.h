@@ -34,11 +34,20 @@ typedef enum {
 
 typedef struct {
     uint8_t id;             /* companion_behavior_id_t */
+    uint8_t event;          /* companion_behavior_event_t */
+    bool gift;
     uint32_t elapsed_ms;
     uint32_t duration_ms;
     int8_t direction;       /* -1 / 0 / +1 */
     uint8_t progress_pct;
 } companion_behavior_view_t;
+
+typedef enum {
+    COMPANION_BEHAVIOR_EVENT_NONE = 0,
+    COMPANION_BEHAVIOR_EVENT_REST_SOON,
+    COMPANION_BEHAVIOR_EVENT_FOR_YOU,
+    COMPANION_BEHAVIOR_EVENT_WELCOME_HOME,
+} companion_behavior_event_t;
 
 typedef enum {
     COMPANION_MEMORY_NONE = 0,
@@ -79,6 +88,11 @@ typedef struct {
     uint8_t last_phase;
     uint8_t last_weather;
     uint8_t last_notice;
+    uint8_t event;
+    uint32_t event_until_ms;
+    uint32_t gift_until_ms;
+    uint32_t focus_end_ms;
+    int32_t rest_soon_day;
     uint32_t started_ms;
     uint32_t duration_ms;
     uint32_t next_eval_ms;

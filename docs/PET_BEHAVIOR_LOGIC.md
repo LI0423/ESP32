@@ -3,7 +3,7 @@
 > 文档定位：只描述**行为决策**，不涉及屏幕布局、颜色、控件或新 UI。
 > 行为层输出语义意图，现有渲染层负责映射到已有精灵。
 >
-> 当前状态：**Phase 0 + Phase 1 + Phase 2 + Phase 3 + Phase 3b 已实现**（`main/companion_behavior.c/h`、`main/behavior_store.c/h`）。
+> 当前状态：**Phase 0–4 全部已实现**（`main/companion_behavior.c/h`、`main/behavior_store.c/h`）。
 
 ## 1. 目标
 
@@ -90,7 +90,7 @@ TEEN 前半/后半按阶段内 XP 进度切分，不改成长门槛。
 | `SNACK_LOOK` | CHILD+ | ✅ Phase 2 | 饱食偏低 |
 | `WEATHER_WATCH` | CHILD+ | ✅ Phase 2 | 雨雪 |
 | `RETURN_TO_SAFE` | 全部 | ✅ Phase 2 | 低舒适/生病 |
-| `REVERSE_CARE` | GOLDEN | ⏳ Phase 4 | 流金期 |
+| `REVERSE_CARE` | GOLDEN | ✅ Phase 4 | 流金期反向照顾 |
 
 BABY 只能执行花盆内行为，不走路。
 
@@ -148,6 +148,14 @@ FOCUS 期间不做自主行为，避免分散注意力；STANDBY 只保留睡眠
 - Flash：约 5 KB
 - CPU：<1%
 
+## 8.5 GOLDEN 反向照顾
+
+- GOLDEN 不再进入 `lonely`；久别回来只安静等你。
+- 23:00 之后仍在专注，或专注结束后 10 分钟内：触发 `REST SOON`，`REVERSE_CARE` 靠近玻璃；不强制切待机。
+- 完成一轮专注后 25% 概率在右窗台留下一朵雏菊，轻显 `FOR YOU!`；花朵保留 30 秒。
+- 久别重逢时，GOLDEN 的 `MISSED YOU!` 文案替换为 `WELCOME HOME`，并保留流金微光。
+- 所有触发无弹窗、无红点、无催促。
+
 ## 9. 验证
 
 主机测试 `tools/test_companion_behavior.c` 覆盖：
@@ -164,10 +172,13 @@ FOCUS 期间不做自主行为，避免分散注意力；STANDBY 只保留睡眠
 - 饱食偏低出现 `SNACK_LOOK`
 - 喂食记忆触发 `SILL_INSPECT`
 - 清洁偏低触发 `GROOM`
+- GOLDEN 夜间触发 `REVERSE_CARE` / `REST SOON`
+- GOLDEN 专注完成后概率触发雏菊礼物 `FOR YOU!`
+- GOLDEN 不再进入 `lonely`
 
 ## 10. 后续阶段
 
-- **Phase 4**：GOLDEN 反向照顾
+- 行为层 Phase 0–4 已全部完成；后续只做手感调参和实机观察，不再新增阶段。
 
 ## 11. 非目标
 

@@ -626,6 +626,8 @@ bool companion_pet_is_golden(const companion_pet_t *pet)
 bool companion_pet_is_lonely(const companion_pet_t *pet, bool time_valid, int64_t now_epoch)
 {
     if (!pet || !time_valid || pet->last_interaction_epoch <= 0) return false;
+    /* GOLDEN is past "seeking attention": it waits quietly, never lonely. */
+    if (companion_pet_is_golden(pet)) return false;
     if (now_epoch <= pet->last_interaction_epoch) return false;
     return (uint64_t)(now_epoch - pet->last_interaction_epoch) >= COMPANION_PET_LONELY_SECONDS;
 }

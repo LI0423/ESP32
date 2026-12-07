@@ -90,7 +90,16 @@ uint8_t companion_behavior_memory_weight(const companion_behavior_t *b,
     return best;
 }
 
-static void note_state_events(companion_behavior_t *b, const companion_state_t *state)
+static void set_event(companion_behavior_t *b, companion_behavior_event_t event,
+                      uint32_t now_ms, uint32_t duration_ms)
+{
+    if (!b) return;
+    b->event = (uint8_t)event;
+    b->event_until_ms = now_ms + duration_ms;
+}
+
+static void note_state_events(companion_behavior_t *b, const companion_state_t *state,
+                              uint32_t now_ms)
 {
     if (!b || !state) return;
     memory_decay_if_new_day(b, state);
@@ -98,6 +107,10 @@ static void note_state_events(companion_behavior_t *b, const companion_state_t *
     if (state->phase == COMPANION_PHASE_CELEBRATE &&
         b->last_phase != COMPANION_PHASE_CELEBRATE) {
         memory_note(b, state, COMPANION_MEMORY_FOCUS_DONE);
+        if (companion_pet_is_golden(&state->pet) && (xs32(&b->rng) % 100u) < 25u) {
+            b->gift_until_ms = now_ms + 30000u;
+            set_event(b, COMPANION_BEHAVIOR_EVENT_FOR_YOU, now_ms, 4000u);
+        }
     }
     if (state->notice_seconds > 0 && state->notice != b->last_notice) {
         switch (state->notice) {
@@ -361,6 +374,8 @@ static bool behavior_gate(companion_behavior_id_t id, const behavior_context_t *
         return content_ok && !ctx->baby;
     case COMPANION_BEHAVIOR_PERSONALITY_RITUAL:
         return content_ok && ctx->adult;
+    case COMPANION_BEHAVIOR_REVERSE_CARE:
+        return content_ok && ctx->golden;
     default:
         return false;
     }
@@ -409,6 +424,8 @@ static int behavior_score(companion_behavior_id_t id, const companion_behavior_t
         return (100 - satiety) / 3 + (ctx->evening ? 15 : 0);
     case COMPANION_BEHAVIOR_PERSONALITY_RITUAL:
         return 35 + autonomy / 5;
+    case COMPANION_BEHAVIOR_REVERSE_CARE:
+        return 20 + (ctx->night ? 30 : 0) + state->pet.bond / 50;
     case COMPANION_BEHAVIOR_POT_CURIOUS:
         return 45 + approach / 4;
     case COMPANION_BEHAVIOR_WEATHER_WATCH:
@@ -455,6 +472,7 @@ static uint32_t behavior_duration(companion_behavior_t *b, companion_behavior_id
     case COMPANION_BEHAVIOR_GROOM:        return rand_between(b, 5000, 8000);
     case COMPANION_BEHAVIOR_SILL_INSPECT: return rand_between(b, 5000, 8000);
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE: return rand_between(b, 6000, 10000);
+    case COMPANION_BEHAVIOR_REVERSE_CARE: return rand_between(b, 8000, 12000);
     case COMPANION_BEHAVIOR_REACT_TO_CARE: return 3000;
     default:                              return 6000;
     }
@@ -501,6 +519,7 @@ static uint32_t behavior_cooldown_ms(companion_behavior_id_t id)
     case COMPANION_BEHAVIOR_GROOM:             return 60000;
     case COMPANION_BEHAVIOR_SILL_INSPECT:      return 25000;
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE:    return 30000;
+    case COMPANION_BEHAVIOR_REVERSE_CARE:     return 120000;
     default:                                   return 0;
     }
 }
@@ -567,7 +586,21 @@ void companion_behavior_tick(companion_behavior_t *b, const companion_state_t *s
     behavior_context_t ctx;
     build_context(state, &ctx);
     update_needs(b, state, &ctx, now_ms);
-    note_state_events(b, state);
+    if (state->phase == COMPANION_PHASE_COMPANION &&
+        b->last_phase == COMPANION_PHASE_FOCUS) {
+        b->focus_end_ms = now_ms;
+    }
+    note_state_events(b, state, now_ms);
+
+    if (companion_pet_is_golden(&state->pet) && state->day_key > 0 &&
+        (ctx.hour >= 23 || ctx.hour < 6) &&
+        (state->phase == COMPANION_PHASE_FOCUS ||
+         (b->focus_end_ms != 0u &&
+          (uint32_t)(now_ms - b->focus_end_ms) < 10u * 60u * 1000u)) &&
+        b->rest_soon_day != state->day_key) {
+        b->rest_soon_day = state->day_key;
+        set_event(b, COMPANION_BEHAVIOR_EVENT_REST_SOON, now_ms, 6000u);
+    }
 
     /* Care action in progress: suspend autonomy and remember to react after it. */
     if (state->pet_action_seconds > 0) {
@@ -643,6 +676,11 @@ companion_behavior_view_t companion_behavior_view(const companion_behavior_t *b,
         return view;
     }
     view.id = b->current < COMPANION_BEHAVIOR_COUNT ? b->current : COMPANION_BEHAVIOR_SETTLE;
+    if (b->event != COMPANION_BEHAVIOR_EVENT_NONE &&
+        (int32_t)(b->event_until_ms - now_ms) > 0) {
+        view.event = b->event;
+    }
+    view.gift = (int32_t)(b->gift_until_ms - now_ms) > 0;
     view.duration_ms = b->duration_ms;
     view.direction = b->direction;
     if (b->duration_ms > 0u && (int32_t)(now_ms - b->started_ms) > 0) {

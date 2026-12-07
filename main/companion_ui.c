@@ -549,6 +549,7 @@ static idle_vignette_t behavior_vignette(companion_behavior_id_t id, int8_t dire
     case COMPANION_BEHAVIOR_SILL_INSPECT:   return VIG_PEEK_RIGHT;
     case COMPANION_BEHAVIOR_GROOM:          return VIG_GROOM;
     case COMPANION_BEHAVIOR_RETURN_TO_SAFE: return VIG_REST;
+    case COMPANION_BEHAVIOR_REVERSE_CARE:  return VIG_WINDOW_GAZE;
     case COMPANION_BEHAVIOR_WANDER:
         return direction < 0 ? VIG_STROLL_LEFT : VIG_STROLL_RIGHT;
     case COMPANION_BEHAVIOR_SELF_PLAY:
@@ -1555,7 +1556,8 @@ static const char *notice_label(const companion_state_t *state)
 {
     if (state->notice_seconds == 0) return NULL;
     switch (state->notice) {
-    case COMPANION_NOTICE_REUNION:         return "MISSED YOU!";
+    case COMPANION_NOTICE_REUNION:         return companion_pet_is_golden(&state->pet)
+                                                   ? "WELCOME HOME" : "MISSED YOU!";
     case COMPANION_NOTICE_FOCUS_REWARD:    return "+20XP +1FOOD";
     case COMPANION_NOTICE_FOCUS_WARMTH:    return "WARM LIGHT!";
     case COMPANION_NOTICE_FOCUS_BONUS:     return "+25XP BONUS!";
@@ -1565,6 +1567,16 @@ static const char *notice_label(const companion_state_t *state)
     case COMPANION_NOTICE_GOAL_MET:        return "GOAL MET!";
     case COMPANION_NOTICE_LEVEL_UP:        return "EVOLVED!";
     default:                               return NULL;
+    }
+}
+
+static const char *behavior_event_label(uint8_t event)
+{
+    switch ((companion_behavior_event_t)event) {
+    case COMPANION_BEHAVIOR_EVENT_REST_SOON:    return "REST SOON";
+    case COMPANION_BEHAVIOR_EVENT_FOR_YOU:      return "FOR YOU!";
+    case COMPANION_BEHAVIOR_EVENT_WELCOME_HOME: return "WELCOME HOME";
+    default:                                    return NULL;
     }
 }
 
@@ -1751,6 +1763,14 @@ void companion_ui_render(const companion_state_t *state)
     companion_behavior_view_t behavior = companion_behavior_view(&s_behavior, now_ms);
     draw_storybook_background(state);
     draw_companion_atmosphere(state, tick10);
+    if (behavior.gift) {
+        const uint8_t *px = deskpal_badge_data(DESKPAL_BADGE_PROP_DAISY);
+        const uint16_t *pal = deskpal_badge_palette();
+        if (px && pal) {
+            lcd_blit_indexed(192, 142, DESKPAL_PILL_SIZE, DESKPAL_PILL_SIZE,
+                             px, pal, DESKPAL_PALETTE_LEN, DESKPAL_TRANSPARENT_INDEX);
+        }
+    }
     draw_character(state, tick10, &behavior);
     draw_status_badge(state, tick10);
 
@@ -1799,6 +1819,9 @@ void companion_ui_render(const companion_state_t *state)
         draw_centered_pixel_text(DESKPAL_TIME_CX, 179, notice, 1, text);
     } else if (state->pet_action_seconds > 0) {
         draw_centered_pixel_text(DESKPAL_TIME_CX, 179, pet_action_label(state), 1, text);
+    } else {
+        const char *event = behavior_event_label(behavior.event);
+        if (event) draw_centered_pixel_text(DESKPAL_TIME_CX, 179, event, 1, text);
     }
 
     /* Bottom row: focus mode shows TODAY x/y; companion mode shows 5 pixel bond hearts. */

@@ -6,6 +6,7 @@
 #include "companion_progress.h"
 #include "companion_pet.h"
 #include "companion_timer.h"
+#include "companion_behavior.h"
 #include "config_store.h"
 #include "deskpal_font.h"
 #include "deskpal_sprites.h"
@@ -457,26 +458,18 @@ typedef enum {
     VIG_PERSONALITY,
     VIG_WINDOW_GAZE,
     VIG_BABY_CURIOUS,
+    VIG_GAZE,
+    VIG_NAP,
 } idle_vignette_t;
 
 typedef struct {
     idle_vignette_t kind;
     uint32_t start_tick;
     uint32_t duration;
-    uint32_t next_tick;
-    uint32_t seq;
 } vignette_ctrl_t;
 
 static vignette_ctrl_t s_vig;
-
-static bool can_run_vignette(const companion_state_t *state)
-{
-    if (!state || state->phase != COMPANION_PHASE_COMPANION) return false;
-    if (state->notice_seconds > 0 || state->pet_action_seconds > 0) return false;
-    if (state->vitality != COMPANION_VITALITY_FULL) return false;
-    if (state->lonely || state->pet.hygiene < 20 || state->pet.mood < 45) return false;
-    return true;
-}
+static companion_behavior_t s_behavior;
 
 static void draw_floating_hearts(int cx, int top_y, uint32_t elapsed)
 {
@@ -543,7 +536,26 @@ static void draw_personality_prop(uint8_t personality, int cx, int top_y, uint32
 }
 
 /* Advance autonomous idle vignettes and output offset/sprite overrides. */
+static idle_vignette_t behavior_vignette(companion_behavior_id_t id, int8_t direction)
+{
+    switch (id) {
+    case COMPANION_BEHAVIOR_LOOK_AT_USER:   return VIG_WINDOW_GAZE;
+    case COMPANION_BEHAVIOR_WINDOW_WATCH:   return VIG_GAZE;
+    case COMPANION_BEHAVIOR_PEEK:           return VIG_PEEK_RIGHT;
+    case COMPANION_BEHAVIOR_WANDER:
+        return direction < 0 ? VIG_STROLL_LEFT : VIG_STROLL_RIGHT;
+    case COMPANION_BEHAVIOR_SELF_PLAY:
+    case COMPANION_BEHAVIOR_REACT_TO_CARE:  return VIG_HAPPY_HOP;
+    case COMPANION_BEHAVIOR_NAP:            return VIG_NAP;
+    case COMPANION_BEHAVIOR_YAWN:           return VIG_YAWN;
+    case COMPANION_BEHAVIOR_PERSONALITY_RITUAL: return VIG_PERSONALITY;
+    case COMPANION_BEHAVIOR_POT_CURIOUS:    return VIG_BABY_CURIOUS;
+    default:                                return VIG_NONE;
+    }
+}
+
 static void update_idle_vignette(const companion_state_t *state, uint32_t tick10,
+                                 const companion_behavior_view_t *behavior,
                                  int *dx_out, int *dy_out,
                                  int *zoom_pct_out,
                                  deskpal_sprite_id_t *id_inout,
@@ -554,73 +566,35 @@ static void update_idle_vignette(const companion_state_t *state, uint32_t tick10
                                  uint32_t *vig_elapsed_out)
 {
     *zoom_pct_out = 100;
-    if (!can_run_vignette(state)) {
+    if (!behavior || behavior->id == COMPANION_BEHAVIOR_SETTLE ||
+        behavior->duration_ms == 0u) {
         s_vig.kind = VIG_NONE;
-        s_vig.next_tick = tick10 + 120u; /* wait 12s after returning to calm idle */
         return;
     }
 
-    if (s_vig.next_tick == 0u) {
-        s_vig.next_tick = tick10 + 60u;
-    }
+    s_vig.kind = behavior_vignette((companion_behavior_id_t)behavior->id,
+                                   behavior->direction);
+    if (s_vig.kind == VIG_NONE) return;
 
-    uint8_t st = state->pet.stage;
-    if (s_vig.kind == VIG_NONE) {
-        if ((int32_t)(tick10 - s_vig.next_tick) >= 0) {
-            if (st == COMPANION_PET_STAGE_BABY) {
-                /* Potted sprout cannot roam: only curious glances & happy sprout wiggles! */
-                s_vig.kind = (s_vig.seq++ & 1u) ? VIG_BABY_CURIOUS : VIG_HAPPY_HOP;
-            } else {
-                time_slot_t slot = companion_time_slot(state);
-                static const idle_vignette_t ord_morn[6] = {
-                    VIG_YAWN, VIG_STROLL_LEFT, VIG_WINDOW_GAZE, VIG_HAPPY_HOP, VIG_STROLL_RIGHT, VIG_PERSONALITY
-                };
-                static const idle_vignette_t ord_aftn[6] = {
-                    VIG_STROLL_LEFT, VIG_PEEK_RIGHT, VIG_PERSONALITY, VIG_STROLL_RIGHT, VIG_WINDOW_GAZE, VIG_HAPPY_HOP
-                };
-                static const idle_vignette_t ord_eve[6] = {
-                    VIG_WINDOW_GAZE, VIG_YAWN, VIG_PERSONALITY, VIG_HAPPY_HOP, VIG_STROLL_LEFT, VIG_YAWN
-                };
-                const idle_vignette_t *table = (slot == TIME_SLOT_MORNING) ? ord_morn
-                                             : (slot == TIME_SLOT_AFTERNOON) ? ord_aftn : ord_eve;
-                s_vig.kind = table[s_vig.seq++ % 6u];
-                if (s_vig.kind == VIG_WINDOW_GAZE && st < COMPANION_PET_STAGE_TEEN) {
-                    s_vig.kind = VIG_PEEK_RIGHT;
-                }
-                if (s_vig.kind == VIG_PERSONALITY &&
-                    (st < COMPANION_PET_STAGE_ADULT ||
-                     state->pet.personality == COMPANION_PET_PERSONALITY_NONE)) {
-                    s_vig.kind = VIG_HAPPY_HOP;
-                }
-            }
-            s_vig.start_tick = tick10;
-            switch (s_vig.kind) {
-            case VIG_STROLL_LEFT:
-            case VIG_STROLL_RIGHT: s_vig.duration = (st == COMPANION_PET_STAGE_CHILD) ? 56u : 72u; break;
-            case VIG_HAPPY_HOP:    s_vig.duration = 40u; break;
-            case VIG_YAWN:         s_vig.duration = 48u; break;
-            case VIG_PEEK_RIGHT:   s_vig.duration = 64u; break;
-            case VIG_PERSONALITY:  s_vig.duration = 52u; break;
-            case VIG_WINDOW_GAZE:  s_vig.duration = 56u; break;
-            case VIG_BABY_CURIOUS: s_vig.duration = 44u; break;
-            default:               s_vig.duration = 40u; break;
-            }
-        }
-        return;
-    }
-
-    uint32_t el = tick10 - s_vig.start_tick;
-    if (el >= s_vig.duration) {
-        s_vig.kind = VIG_NONE;
-        s_vig.next_tick = tick10 + 160u + (s_vig.seq * 31u) % 80u;
-        return;
-    }
-
+    uint32_t el = behavior->elapsed_ms / 100u;
+    s_vig.start_tick = tick10 > el ? tick10 - el : 0u;
+    s_vig.duration = behavior->duration_ms / 100u;
+    if (s_vig.duration > 0u && el >= s_vig.duration) el = s_vig.duration - 1u;
     *vig_elapsed_out = el;
+    uint8_t st = state->pet.stage;
     switch (s_vig.kind) {
     case VIG_BABY_CURIOUS: {
         *id_inout = DESKPAL_SPRITE_BABY_CURIOUS;
         *dx_out = ((el / 8u) & 1u) ? 1 : -1;
+        break;
+    }
+    case VIG_GAZE: {
+        *id_inout = DESKPAL_SPRITE_GAZE;
+        break;
+    }
+    case VIG_NAP: {
+        *id_inout = ((el / 6u) & 1u) ? DESKPAL_SPRITE_SLEEP_2 : DESKPAL_SPRITE_SLEEP;
+        *dy_out = 1;
         break;
     }
     case VIG_WINDOW_GAZE: {
@@ -1202,7 +1176,8 @@ static bool is_yearring_loop(deskpal_sprite_id_t id)
     }
 }
 
-static void draw_character(const companion_state_t *state, uint32_t tick10)
+static void draw_character(const companion_state_t *state, uint32_t tick10,
+                           const companion_behavior_view_t *behavior)
 {
     if (!state) return;
     /*
@@ -1332,7 +1307,7 @@ static void draw_character(const companion_state_t *state, uint32_t tick10)
     bool show_personality_prop = false;
     int vig_zoom = 100;
     uint32_t vig_elapsed = 0;
-    update_idle_vignette(state, tick10, &dx, &dy, &vig_zoom, &id,
+    update_idle_vignette(state, tick10, behavior, &dx, &dy, &vig_zoom, &id,
                          &extra_sparkles, &show_hearts, &show_yawn,
                          &show_personality_prop, &vig_elapsed);
 
@@ -1741,6 +1716,7 @@ static bool is_focus_mode(companion_phase_t phase)
 
 void companion_ui_init(void)
 {
+    companion_behavior_init(&s_behavior, 0x5eed1234u);
 }
 
 void companion_ui_render(const companion_state_t *state)
@@ -1748,9 +1724,12 @@ void companion_ui_render(const companion_state_t *state)
     if (!state) return;
 
     uint32_t tick10 = (uint32_t)(esp_timer_get_time() / 100000LL);
+    uint32_t now_ms = tick10 * 100u;
+    companion_behavior_tick(&s_behavior, state, now_ms);
+    companion_behavior_view_t behavior = companion_behavior_view(&s_behavior, now_ms);
     draw_storybook_background(state);
     draw_companion_atmosphere(state, tick10);
-    draw_character(state, tick10);
+    draw_character(state, tick10, &behavior);
     draw_status_badge(state, tick10);
 
     uint16_t text = hud_text_color();

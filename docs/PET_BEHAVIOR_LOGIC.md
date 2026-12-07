@@ -3,7 +3,7 @@
 > 文档定位：只描述**行为决策**，不涉及屏幕布局、颜色、控件或新 UI。
 > 行为层输出语义意图，现有渲染层负责映射到已有精灵。
 >
-> 当前状态：**Phase 0 + Phase 1 + Phase 2 + Phase 3（会话内微记忆）已实现**（`main/companion_behavior.c/h`）。
+> 当前状态：**Phase 0 + Phase 1 + Phase 2 + Phase 3 + Phase 3b 已实现**（`main/companion_behavior.c/h`、`main/behavior_store.c/h`）。
 
 ## 1. 目标
 
@@ -123,7 +123,7 @@ else:
 - **噪声**：xorshift32，可设种子，主机测试可复现。
 - **阶段门控**：BABY 不允许 `WANDER`/`PEEK`/`SELF_PLAY`。
 - **护理反应**：照护成功后，行为层记录 `react_pending`，动作结束后播放 3 秒 `REACT_TO_CARE`。
-- **微记忆**：8 槽事件环，记录喂食/陪玩/清洁/用药/专注完成/重逢/升级/生病/治愈/雨雪；按天衰减 40 点。
+- **微记忆**：8 槽事件环，记录喂食/陪玩/清洁/用药/专注完成/重逢/升级/生病/治愈/雨雪；按天衰减 40 点。持久化在独立 NVS 命名空间 `deskpal_beh` 的 `blob` key（版本 1），不改 pet wire schema；每 5 秒最多写一次。
 - **记忆偏置**：最近喂食 → `SILL_INSPECT`/`SNACK_LOOK`；最近陪玩 → `SELF_PLAY`/`SILL_INSPECT`；最近专注完成/重逢 → `LOOK_AT_USER`；最近清洁 → `GROOM` 权重降低。
 - **`SILL_INSPECT`**：有喂食/陪玩记忆时，走到右侧窗台查看；`GROOM`：清洁 <60 时自己整理。
 
@@ -167,7 +167,6 @@ FOCUS 期间不做自主行为，避免分散注意力；STANDBY 只保留睡眠
 
 ## 10. 后续阶段
 
-- **Phase 3b**：微记忆 NVS 持久化（当前为会话内 8 槽环）
 - **Phase 4**：GOLDEN 反向照顾
 
 ## 11. 非目标

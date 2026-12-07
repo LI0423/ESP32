@@ -9,6 +9,7 @@
 #include "companion_serial.h"
 #include "companion_timer.h"
 #include "companion_ui.h"
+#include "behavior_store.h"
 #include "config_store.h"
 #include "esp_log.h"
 #include "esp_task_wdt.h"
@@ -33,6 +34,7 @@ static companion_timer_record_t s_boot_record;
 static companion_pet_record_t s_boot_pet_record;
 static bool s_restore_pending;
 static bool s_timer_dirty;
+static uint32_t s_behavior_saved_revision;
 
 static void publish_status(void)
 {
@@ -180,6 +182,7 @@ static void service_task(void *arg)
     int64_t last_us = esp_timer_get_time();
     uint32_t elapsed_ms = 0;
     uint32_t last_save_attempt = 0;
+    uint32_t last_behavior_save = 0;
     esp_task_wdt_add(NULL);
     for (;;) {
         esp_task_wdt_reset();
@@ -205,6 +208,13 @@ static void service_task(void *arg)
         if (companion_model_persist_requested()) save_current_state();
         apply_brightness_if_needed();
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+        companion_behavior_t *behavior = companion_ui_behavior();
+        if (behavior && behavior->memory_revision != s_behavior_saved_revision &&
+            (uint32_t)(now_ms - last_behavior_save) >= 5000u) {
+            if (behavior_store_save(behavior) == ESP_OK)
+                s_behavior_saved_revision = behavior->memory_revision;
+            last_behavior_save = now_ms;
+        }
         if (s_timer_dirty && (uint32_t)(now_ms - last_save_attempt) >= 5000u) {
             save_current_state();
             last_save_attempt = now_ms;
@@ -423,6 +433,13 @@ void app_main(void)
         ESP_LOGW(TAG, "assets partition unavailable; UI will run without sprites");
     }
     companion_ui_init();
+    companion_behavior_t *behavior = companion_ui_behavior();
+    if (behavior) {
+        if (behavior_store_load(behavior) != ESP_OK) {
+            /* First boot or no saved memory: start with an empty ring. */
+        }
+        s_behavior_saved_revision = behavior->memory_revision;
+    }
     pad_ota_init();
 
     TaskHandle_t ui_handle = NULL;

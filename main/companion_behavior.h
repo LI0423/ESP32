@@ -89,6 +89,7 @@ typedef struct {
     companion_behavior_memory_entry_t memory[8];
     uint8_t memory_head;
     int32_t memory_day;
+    uint32_t memory_revision;
 } companion_behavior_t;
 
 void companion_behavior_init(companion_behavior_t *behavior, uint32_t seed);

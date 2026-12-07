@@ -10,6 +10,7 @@ idf_component_register(
     SRCS
         "app_main.c"
         "asset_store.c"
+        "behavior_store.c"
         "ble_transport.c"
         "companion_model.c"
         "companion_behavior.c"

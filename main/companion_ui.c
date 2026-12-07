@@ -1736,6 +1736,11 @@ void companion_ui_init(void)
     companion_behavior_init(&s_behavior, 0x5eed1234u);
 }
 
+companion_behavior_t *companion_ui_behavior(void)
+{
+    return &s_behavior;
+}
+
 void companion_ui_render(const companion_state_t *state)
 {
     if (!state) return;

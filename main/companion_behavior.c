@@ -53,6 +53,7 @@ static void memory_decay_if_new_day(companion_behavior_t *b, const companion_sta
         if (b->memory[i].weight > 40u) b->memory[i].weight -= 40u;
         else b->memory[i].weight = 0u;
     }
+    b->memory_revision++;
 }
 
 static void memory_note(companion_behavior_t *b, const companion_state_t *state,
@@ -65,6 +66,7 @@ static void memory_note(companion_behavior_t *b, const companion_state_t *state,
         if (b->memory[i].kind == (uint8_t)kind) {
             b->memory[i].weight = 100u;
             b->memory[i].day = state->day_key;
+            b->memory_revision++;
             return;
         }
     }
@@ -73,6 +75,7 @@ static void memory_note(companion_behavior_t *b, const companion_state_t *state,
     b->memory[slot].weight = 100u;
     b->memory[slot].day = state->day_key;
     b->memory_head = (uint8_t)((slot + 1u) % (sizeof(b->memory) / sizeof(b->memory[0])));
+    b->memory_revision++;
 }
 
 uint8_t companion_behavior_memory_weight(const companion_behavior_t *b,

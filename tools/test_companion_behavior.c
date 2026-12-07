@@ -201,6 +201,7 @@ static void test_sill_inspect_after_care(void)
     state.pet_action_result = COMPANION_PET_ACTION_OK;
     companion_behavior_tick(&behavior, &state, 1000);
     assert(companion_behavior_memory_weight(&behavior, COMPANION_MEMORY_FEED) > 0);
+    assert(behavior.memory_revision > 0);
 
     state.pet_action_seconds = 0;
     bool saw_sill = false;

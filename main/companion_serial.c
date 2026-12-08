@@ -84,6 +84,10 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
         out->command = no_args ? COMPANION_SERIAL_CMD_STATUS : COMPANION_SERIAL_CMD_INVALID;
         return;
     }
+    if (word_is(word, word_length, "behavior")) {
+        out->command = no_args ? COMPANION_SERIAL_CMD_BEHAVIOR : COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
     if (word_is(word, word_length, "focus")) {
         if (no_args) {
             out->command = COMPANION_SERIAL_CMD_FOCUS;

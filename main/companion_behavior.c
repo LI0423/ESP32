@@ -691,6 +691,34 @@ companion_behavior_view_t companion_behavior_view(const companion_behavior_t *b,
     return view;
 }
 
+const char *companion_behavior_event_name(uint8_t event)
+{
+    switch ((companion_behavior_event_t)event) {
+    case COMPANION_BEHAVIOR_EVENT_REST_SOON:    return "rest_soon";
+    case COMPANION_BEHAVIOR_EVENT_FOR_YOU:      return "for_you";
+    case COMPANION_BEHAVIOR_EVENT_WELCOME_HOME: return "welcome_home";
+    default:                                    return "none";
+    }
+}
+
+const char *companion_behavior_memory_name(companion_behavior_memory_kind_t kind)
+{
+    switch (kind) {
+    case COMPANION_MEMORY_FEED:      return "feed";
+    case COMPANION_MEMORY_PLAY:      return "play";
+    case COMPANION_MEMORY_CLEAN:     return "clean";
+    case COMPANION_MEMORY_MEDICINE:  return "medicine";
+    case COMPANION_MEMORY_FOCUS_DONE:return "focus_done";
+    case COMPANION_MEMORY_REUNION:   return "reunion";
+    case COMPANION_MEMORY_LEVEL_UP:  return "level_up";
+    case COMPANION_MEMORY_SICK:      return "sick";
+    case COMPANION_MEMORY_CURED:     return "cured";
+    case COMPANION_MEMORY_RAIN:      return "rain";
+    case COMPANION_MEMORY_SNOW:      return "snow";
+    default:                         return "none";
+    }
+}
+
 const char *companion_behavior_name(companion_behavior_id_t id)
 {
     switch (id) {

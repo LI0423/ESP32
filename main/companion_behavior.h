@@ -115,6 +115,8 @@ companion_behavior_view_t companion_behavior_view(const companion_behavior_t *be
 uint8_t companion_behavior_memory_weight(const companion_behavior_t *behavior,
                                           companion_behavior_memory_kind_t kind);
 const char *companion_behavior_name(companion_behavior_id_t id);
+const char *companion_behavior_event_name(uint8_t event);
+const char *companion_behavior_memory_name(companion_behavior_memory_kind_t kind);
 
 #ifdef __cplusplus
 }

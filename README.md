@@ -155,6 +155,7 @@ play                 陪玩
 clean                清洁
 time <unix_epoch>    USB 离线校时（无需 Wi-Fi）
 status               打印一行状态 JSON（包含 pet 对象）
+behavior             打印当前行为、需求值、微记忆、事件与礼物状态
 token                打印管理令牌
 ```
 

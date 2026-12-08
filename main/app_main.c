@@ -265,6 +265,44 @@ static void handle_pet_action(companion_pet_action_t action, const char *name)
     publish_status();
 }
 
+static void print_behavior_status(void)
+{
+    companion_behavior_t *behavior = companion_ui_behavior();
+    if (!behavior) {
+        print_serial_line("behavior unavailable\n");
+        return;
+    }
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    companion_behavior_view_t view = companion_behavior_view(behavior, now_ms);
+    char line[256];
+    snprintf(line, sizeof(line),
+             "behavior %s needs approach=%u return=%u autonomy=%u comfort=%u boredom=%u "
+             "event=%s gift=%d\n",
+             companion_behavior_name((companion_behavior_id_t)view.id),
+             behavior->approach, behavior->return_home, behavior->autonomy,
+             behavior->comfort, behavior->boredom,
+             companion_behavior_event_name(view.event), view.gift ? 1 : 0);
+    print_serial_line(line);
+
+    line[0] = '\0';
+    size_t used = 0;
+    for (uint8_t kind = 0; kind < COMPANION_MEMORY_COUNT; kind++) {
+        uint8_t weight = companion_behavior_memory_weight(
+            behavior, (companion_behavior_memory_kind_t)kind);
+        if (weight == 0) continue;
+        int written = snprintf(line + used, sizeof(line) - used, "%s%s:%u",
+                               used ? " " : "memory ",
+                               companion_behavior_memory_name(
+                                   (companion_behavior_memory_kind_t)kind),
+                               weight);
+        if (written <= 0 || (size_t)written >= sizeof(line) - used) break;
+        used += (size_t)written;
+    }
+    if (used == 0) snprintf(line, sizeof(line), "memory empty");
+    print_serial_line(line);
+    print_serial_line("\n");
+}
+
 /* USB serial: same effects as the settings page, persisted to NVS. */
 static void handle_serial_command(const char *line)
 {
@@ -274,7 +312,7 @@ static void handle_serial_command(const char *line)
     case COMPANION_SERIAL_CMD_UNKNOWN:
         break;
     case COMPANION_SERIAL_CMD_INVALID:
-        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | weather <auto|clear|cloudy|rain|snow> | status | token\n");
+        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | weather <auto|clear|cloudy|rain|snow> | status | behavior | token\n");
         break;
     case COMPANION_SERIAL_CMD_TOKEN: {
         companion_config_t current;
@@ -287,6 +325,9 @@ static void handle_serial_command(const char *line)
     }
     case COMPANION_SERIAL_CMD_STATUS:
         publish_status();
+        break;
+    case COMPANION_SERIAL_CMD_BEHAVIOR:
+        print_behavior_status();
         break;
     case COMPANION_SERIAL_CMD_GOAL: {
         esp_err_t err = companion_config_set_daily_goal((uint8_t)result.goal);

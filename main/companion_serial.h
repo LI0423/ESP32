@@ -27,6 +27,7 @@ typedef enum {
     COMPANION_SERIAL_CMD_SCHEDULE,
     COMPANION_SERIAL_CMD_WEATHER,
     COMPANION_SERIAL_CMD_RESET_PET,
+    COMPANION_SERIAL_CMD_BEHAVIOR,
     COMPANION_SERIAL_CMD_INVALID,     /* recognised command, bad arguments */
 } companion_serial_command_t;
 

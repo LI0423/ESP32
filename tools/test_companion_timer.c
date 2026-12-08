@@ -549,6 +549,11 @@ static void test_serial_commands(void)
 {
     companion_serial_result_t result;
 
+    companion_serial_parse("behavior", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_BEHAVIOR);
+    companion_serial_parse("behavior now", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+
     companion_serial_parse("goal 1", &result);
     assert(result.command == COMPANION_SERIAL_CMD_GOAL && result.goal == 1);
     companion_serial_parse("goal 99", &result);

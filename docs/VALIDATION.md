@@ -67,7 +67,7 @@ idf.py build
 结果：**Project build complete**
 
 ```text
-desktop_companion.bin binary size: 0x13f120
+desktop_companion.bin binary size: 0x13f140
 smallest app partition:           0x180000
 free in app partition:            0x40ee0 (17%)
 ```

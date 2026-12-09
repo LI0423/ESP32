@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /*
- * Event director for the "window world" (GROWTH_COMPLEXITY_PLAN.md 3.5).
+ * Event director for the "window world" (BALANCE_SHEET.md 10.3).
  *
  * Structured unpredictability, not a card pool: a daily drama budget, a
  * calm/stirring/after phase cycle with a forced fallback, an adapt term, and

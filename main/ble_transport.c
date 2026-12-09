@@ -262,7 +262,7 @@ static int status_json_access(uint16_t conn_handle, uint16_t attr_handle,
     cJSON_AddBoolToObject(root, "on", st.online);
 
     /*
-     * Web journal channel (GROWTH_COMPLEXITY_PLAN.md 3.4 / 8-R).
+     * Web journal channel (PET_BEHAVIOR_LOGIC.md 9.5, BALANCE_SHEET.md 10.3).
      * p/s/a = the three need lines, ev = today's director event, mk/md = the
      * strongest micro-memory the reason copy may cite, dy = age in days so the
      * page can phrase "a few days ago" without another read.

@@ -305,8 +305,8 @@ static void print_behavior_status(void)
 }
 
 /*
- * `mood` is the tuning view for the three need-lines (GROWTH_COMPLEXITY_PLAN 3.1
- * and 3.3). Unlike `behavior` it also prints the effective proximity threshold,
+ * `mood` is the tuning view for the three need-lines (BALANCE_SHEET.md 10.1 and
+ * 10.2). Unlike `behavior` it also prints the effective proximity threshold,
  * so the bond multiplier can be watched while it changes.
  */
 static void print_mood_status(void)

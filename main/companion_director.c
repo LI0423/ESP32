@@ -121,7 +121,7 @@ static bool event_is_kind(uint8_t event)
            event == COMPANION_EVENT_TIDYING;
 }
 
-/* Weather co-timing weights (GROWTH_COMPLEXITY_PLAN.md 3.5). */
+/* Weather co-timing weights (BALANCE_SHEET.md 10.3). */
 static uint32_t weather_multiplier(uint8_t weather, uint8_t event)
 {
     if (weather == (uint8_t)COMPANION_WEATHER_RAIN) {

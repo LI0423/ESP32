@@ -1661,7 +1661,7 @@ static const char *pet_action_label(const companion_state_t *state)
     default: break;
     }
     /*
-     * Interaction rhythm by stage (GROWTH_COMPLEXITY_PLAN.md 3.2.1): the same
+     * Interaction rhythm by stage (BALANCE_SHEET.md 10.4): the same
      * invitation, answered in each stage's own voice. Teen gets the deliberately
      * reluctant "FINE..YUM!" beat, adult answers warmly in its own register.
      */

@@ -26,7 +26,7 @@ static companion_state_t make_state(void)
     return state;
 }
 
-/* Budget table matches GROWTH_COMPLEXITY_PLAN 3.5. */
+/* Budget table matches BALANCE_SHEET.md 10.3. */
 static void test_budget_table(void)
 {
     assert(companion_director_budget_for_stage(COMPANION_PET_STAGE_BABY) == 0);

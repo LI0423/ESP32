@@ -626,7 +626,7 @@ bool companion_pet_is_golden(const companion_pet_t *pet)
 /*
  * Per-stage base threshold for the proximity ("come to the window") need.
  *
- * GROWTH_COMPLEXITY_PLAN.md 3.3 proposes a differentiated table
+ * A differentiated base-threshold table
  * (BABY 1.5h / CHILD 2.5h / TEEN 4.0h / ADULT 4.5h / GOLDEN 6.0h), but those are
  * unapproved product numbers and the whole table is meant to replace the single
  * BALANCE_SHEET 7 row in one governed edit. Until that approval lands, every

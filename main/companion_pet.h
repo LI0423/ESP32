@@ -27,7 +27,7 @@ extern "C" {
 #define COMPANION_PET_REUNION_SECONDS (8u * 3600u)
 
 /*
- * Bond -> proximity-threshold multiplier (GROWTH_COMPLEXITY_PLAN.md 3.3).
+ * Bond -> proximity-threshold multiplier (BALANCE_SHEET.md 10.2).
  *
  *   threshold = stage_base * (1 + bond/BOND_MAX * COMPANION_PET_BOND_THRESHOLD_K / 100)
  *

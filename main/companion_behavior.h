@@ -106,7 +106,7 @@ typedef struct {
     int32_t memory_day;
     uint32_t memory_revision;
 
-    /* Window-world event director (GROWTH_COMPLEXITY_PLAN.md 3.5). */
+    /* Window-world event director (BALANCE_SHEET.md 10.3). */
     companion_director_t director;
     uint8_t event_id;   /* companion_director_event_t fired today, 0 = none */
 } companion_behavior_t;

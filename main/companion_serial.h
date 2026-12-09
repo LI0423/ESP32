@@ -28,6 +28,8 @@ typedef enum {
     COMPANION_SERIAL_CMD_WEATHER,
     COMPANION_SERIAL_CMD_RESET_PET,
     COMPANION_SERIAL_CMD_BEHAVIOR,
+    COMPANION_SERIAL_CMD_MOOD,
+    COMPANION_SERIAL_CMD_EVENT,
     COMPANION_SERIAL_CMD_INVALID,     /* recognised command, bad arguments */
 } companion_serial_command_t;
 
@@ -40,6 +42,7 @@ typedef struct {
     uint8_t wake_hour;/* valid only for COMPANION_SERIAL_CMD_SCHEDULE */
     uint8_t sleep_hour;/* valid only for COMPANION_SERIAL_CMD_SCHEDULE */
     uint8_t weather_mode; /* valid only for COMPANION_SERIAL_CMD_WEATHER (0=auto,1=clear,2=cloudy,3=rain,4=snow) */
+    uint8_t event;    /* valid only for COMPANION_SERIAL_CMD_EVENT (1..8) */
 } companion_serial_result_t;
 
 /*

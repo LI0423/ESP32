@@ -498,6 +498,46 @@ static void test_phase2_bond_personality_quirk_and_fatigue(void)
     assert(companion_pet_is_golden(&gld));
 }
 
+static void test_bond_raises_proximity_threshold(void)
+{
+    int64_t base = epoch_of(make_local(2026, 11, 25, 10, 0));
+    companion_pet_t pet;
+    companion_pet_reset(&pet);
+
+    /* Fresh pet (bond 0) keeps the shipped 3.5h base: turning the mechanism on
+     * must be a no-op before any bond is earned. */
+    pet.bond = 0;
+    assert(companion_pet_proximity_threshold_seconds(&pet) == COMPANION_PET_LONELY_SECONDS);
+
+    /* Multiplier is 1 + bond/1000 * K, with K = 80%, integer-only. */
+    pet.bond = COMPANION_PET_BOND_MAX / 2u;  /* 500 -> x1.40 */
+    assert(companion_pet_proximity_threshold_seconds(&pet) == 17640u);
+    pet.bond = COMPANION_PET_BOND_MAX;       /* 1000 -> x1.80 */
+    assert(companion_pet_proximity_threshold_seconds(&pet) == 22680u);
+
+    /* The raised threshold actually defers loneliness. */
+    companion_pet_note_interaction(&pet, true, base);
+    assert(!companion_pet_is_lonely(&pet, true, base + COMPANION_PET_LONELY_SECONDS));
+    assert(!companion_pet_is_lonely(&pet, true, base + 22679));
+    assert(companion_pet_is_lonely(&pet, true, base + 22680));
+
+    /* Salience rises linearly toward the effective threshold and saturates. */
+    pet.bond = 0;
+    assert(companion_pet_approach_salience(&pet, true, base + 6300) == 50u);
+    assert(companion_pet_approach_salience(&pet, true, base + COMPANION_PET_LONELY_SECONDS) == 100u);
+    assert(companion_pet_approach_salience(&pet, true, base + 99 * 3600) == 100u);
+
+    /* No valid time, no interaction history, or a golden pet -> no drive. */
+    assert(companion_pet_approach_salience(&pet, false, base + 3600) == 0u);
+    companion_pet_t virgin;
+    companion_pet_reset(&virgin);
+    assert(companion_pet_approach_salience(&virgin, true, base) == 0u);
+
+    /* Bond is clamped so a corrupt blob cannot explode the threshold. */
+    pet.bond = 60000u;
+    assert(companion_pet_proximity_threshold_seconds(&pet) == 22680u);
+}
+
 int main(void)
 {
     test_defaults_and_validation();
@@ -515,6 +555,7 @@ int main(void)
     test_sickness_timestamps_and_mood_carry();
     test_rebase_future_timestamps();
     test_phase2_bond_personality_quirk_and_fatigue();
+    test_bond_raises_proximity_threshold();
     puts("companion pet tests passed");
     return 0;
 }

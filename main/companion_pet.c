@@ -623,13 +623,56 @@ bool companion_pet_is_golden(const companion_pet_t *pet)
            pet->xp >= 1500u && pet->bond >= COMPANION_PET_BOND_MAX;
 }
 
+/*
+ * Per-stage base threshold for the proximity ("come to the window") need.
+ *
+ * GROWTH_COMPLEXITY_PLAN.md 3.3 proposes a differentiated table
+ * (BABY 1.5h / CHILD 2.5h / TEEN 4.0h / ADULT 4.5h / GOLDEN 6.0h), but those are
+ * unapproved product numbers and the whole table is meant to replace the single
+ * BALANCE_SHEET 7 row in one governed edit. Until that approval lands, every
+ * stage keeps today's shipped 3.5h, so turning on the bond multiplier changes
+ * nothing for a fresh pet (bond 0 -> x1.00) and is trivially reversible.
+ */
+static uint32_t stage_base_threshold_seconds(const companion_pet_t *pet)
+{
+    (void)pet;
+    return COMPANION_PET_LONELY_SECONDS;
+}
+
+uint32_t companion_pet_proximity_threshold_seconds(const companion_pet_t *pet)
+{
+    if (!pet) return COMPANION_PET_LONELY_SECONDS;
+    uint64_t threshold = (uint64_t)stage_base_threshold_seconds(pet);
+    uint64_t bond = pet->bond > COMPANION_PET_BOND_MAX ? COMPANION_PET_BOND_MAX : pet->bond;
+    /* scale = BOND_MAX * 100 + bond * K, so K is a whole percentage. */
+    uint64_t scale = (uint64_t)COMPANION_PET_BOND_MAX * 100u +
+                     bond * (uint64_t)COMPANION_PET_BOND_THRESHOLD_K;
+    threshold = (threshold * scale) / ((uint64_t)COMPANION_PET_BOND_MAX * 100u);
+    if (threshold > COMPANION_PET_EPOCH_MAX) threshold = COMPANION_PET_EPOCH_MAX;
+    return (uint32_t)threshold;
+}
+
+uint8_t companion_pet_approach_salience(const companion_pet_t *pet, bool time_valid,
+                                        int64_t now_epoch)
+{
+    if (!pet || !time_valid || pet->last_interaction_epoch <= 0) return 0;
+    if (now_epoch <= pet->last_interaction_epoch) return 0;
+    uint64_t elapsed = (uint64_t)(now_epoch - pet->last_interaction_epoch);
+    uint64_t threshold = companion_pet_proximity_threshold_seconds(pet);
+    if (threshold == 0) return 100;
+    if (elapsed >= threshold) return 100;
+    return (uint8_t)((elapsed * 100u) / threshold);
+}
+
 bool companion_pet_is_lonely(const companion_pet_t *pet, bool time_valid, int64_t now_epoch)
 {
     if (!pet || !time_valid || pet->last_interaction_epoch <= 0) return false;
     /* GOLDEN is past "seeking attention": it waits quietly, never lonely. */
     if (companion_pet_is_golden(pet)) return false;
     if (now_epoch <= pet->last_interaction_epoch) return false;
-    return (uint64_t)(now_epoch - pet->last_interaction_epoch) >= COMPANION_PET_LONELY_SECONDS;
+    /* Bond raises the threshold: tolerance for absence grows with the relationship. */
+    return (uint64_t)(now_epoch - pet->last_interaction_epoch) >=
+           companion_pet_proximity_threshold_seconds(pet);
 }
 
 void companion_pet_note_interaction(companion_pet_t *pet, bool time_valid, int64_t now_epoch)

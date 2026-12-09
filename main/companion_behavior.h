@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "companion_director.h"
 #include "companion_model.h"
 
 #ifdef __cplusplus
@@ -104,6 +105,10 @@ typedef struct {
     uint8_t memory_head;
     int32_t memory_day;
     uint32_t memory_revision;
+
+    /* Window-world event director (GROWTH_COMPLEXITY_PLAN.md 3.5). */
+    companion_director_t director;
+    uint8_t event_id;   /* companion_director_event_t fired today, 0 = none */
 } companion_behavior_t;
 
 void companion_behavior_init(companion_behavior_t *behavior, uint32_t seed);
@@ -114,6 +119,8 @@ companion_behavior_view_t companion_behavior_view(const companion_behavior_t *be
                                                    uint32_t now_ms);
 uint8_t companion_behavior_memory_weight(const companion_behavior_t *behavior,
                                           companion_behavior_memory_kind_t kind);
+/* Today's director event id (0 = none), used by the UI and the web journal. */
+uint8_t companion_behavior_today_event(const companion_behavior_t *behavior);
 const char *companion_behavior_name(companion_behavior_id_t id);
 const char *companion_behavior_event_name(uint8_t event);
 const char *companion_behavior_memory_name(companion_behavior_memory_kind_t kind);

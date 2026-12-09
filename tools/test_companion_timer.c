@@ -553,6 +553,20 @@ static void test_serial_commands(void)
     assert(result.command == COMPANION_SERIAL_CMD_BEHAVIOR);
     companion_serial_parse("behavior now", &result);
     assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("mood", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_MOOD);
+    companion_serial_parse("mood 3", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("event 1", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_EVENT && result.event == 1);
+    companion_serial_parse("event 8", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_EVENT && result.event == 8);
+    companion_serial_parse("event 0", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("event 9", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
+    companion_serial_parse("event", &result);
+    assert(result.command == COMPANION_SERIAL_CMD_INVALID);
 
     companion_serial_parse("goal 1", &result);
     assert(result.command == COMPANION_SERIAL_CMD_GOAL && result.goal == 1);

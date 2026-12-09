@@ -78,6 +78,12 @@ static void memory_note(companion_behavior_t *b, const companion_state_t *state,
     b->memory_revision++;
 }
 
+uint8_t companion_behavior_today_event(const companion_behavior_t *b)
+{
+    if (!b) return COMPANION_EVENT_NONE;
+    return b->event_id;
+}
+
 uint8_t companion_behavior_memory_weight(const companion_behavior_t *b,
                                           companion_behavior_memory_kind_t kind)
 {
@@ -312,6 +318,16 @@ static void update_needs(companion_behavior_t *b, const companion_state_t *state
     }
     approach += b->mood_noise;
     if (ctx->teen) autonomy += b->mood_noise / 2;
+
+    /* A director event is a one-off perturbation of the need lines, never a
+     * stat penalty. It decays naturally because the targets rebuild each tick. */
+    if (b->director.active_event != COMPANION_EVENT_NONE) {
+        companion_director_effect_t effect =
+            companion_director_effect(b->director.active_event);
+        approach += effect.approach;
+        return_home += effect.return_home;
+        autonomy += effect.autonomy;
+    }
 
     int step = (int)seconds;
     move_toward(&b->approach, approach, step);
@@ -574,6 +590,10 @@ void companion_behavior_init(companion_behavior_t *b, uint32_t seed)
     b->last_weather = 0xffu;
     b->last_notice = 0xffu;
     b->memory_day = 0;
+    /* Director starts enabled; the seed is derived from the behavior RNG so a
+     * fixed seed reproduces the whole schedule for host tests. */
+    companion_director_init(&b->director, seed ^ 0x85ebca6bu);
+    b->director.enabled = true;
     b->initialized = true;
 }
 
@@ -600,6 +620,13 @@ void companion_behavior_tick(companion_behavior_t *b, const companion_state_t *s
         b->rest_soon_day != state->day_key) {
         b->rest_soon_day = state->day_key;
         set_event(b, COMPANION_BEHAVIOR_EVENT_REST_SOON, now_ms, 6000u);
+    }
+
+    /* Window-world director: at most one scheduled event per day. */
+    {
+        companion_director_event_t fired =
+            companion_director_tick(&b->director, state, now_ms);
+        if (fired != COMPANION_EVENT_NONE) b->event_id = (uint8_t)fired;
     }
 
     /* Care action in progress: suspend autonomy and remember to react after it. */

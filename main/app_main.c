@@ -3,6 +3,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "asset_store.h"
+#include "companion_director.h"
 #include "companion_model.h"
 #include "companion_progress.h"
 #include "companion_schedule.h"
@@ -303,6 +304,51 @@ static void print_behavior_status(void)
     print_serial_line("\n");
 }
 
+/*
+ * `mood` is the tuning view for the three need-lines (GROWTH_COMPLEXITY_PLAN 3.1
+ * and 3.3). Unlike `behavior` it also prints the effective proximity threshold,
+ * so the bond multiplier can be watched while it changes.
+ */
+static void print_mood_status(void)
+{
+    companion_behavior_t *behavior = companion_ui_behavior();
+    if (!behavior) {
+        print_serial_line("mood unavailable\n");
+        return;
+    }
+    companion_state_t state;
+    companion_model_snapshot(&state);
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    bool time_valid = companion_network_time_valid();
+    int64_t now_epoch = time_valid ? (int64_t)time(NULL) : 0;
+    uint32_t threshold = companion_pet_proximity_threshold_seconds(&state.pet);
+    uint8_t salience = companion_pet_approach_salience(&state.pet, time_valid, now_epoch);
+    uint64_t elapsed = (time_valid && now_epoch > state.pet.last_interaction_epoch &&
+                        state.pet.last_interaction_epoch > 0)
+        ? (uint64_t)(now_epoch - state.pet.last_interaction_epoch) : 0u;
+
+    char line[256];
+    snprintf(line, sizeof(line),
+             "mood approach=%u return=%u autonomy=%u bond=%u threshold=%lus "
+             "elapsed=%llus salience=%u lonely=%d\n",
+             behavior->approach, behavior->return_home, behavior->autonomy,
+             state.pet.bond, (unsigned long)threshold,
+             (unsigned long long)elapsed, salience,
+             companion_pet_is_lonely(&state.pet, time_valid, now_epoch) ? 1 : 0);
+    print_serial_line(line);
+
+    /* Live behavior view, so tuning does not need a second command. */
+    companion_behavior_view_t view = companion_behavior_view(behavior, now_ms);
+    snprintf(line, sizeof(line),
+             "mood behavior=%s event=%s gift=%d director=%s budget=%u today=%s\n",
+             companion_behavior_name((companion_behavior_id_t)view.id),
+             companion_behavior_event_name(view.event), view.gift ? 1 : 0,
+             companion_director_phase_name(behavior->director.phase),
+             behavior->director.budget,
+             companion_director_event_name(companion_behavior_today_event(behavior)));
+    print_serial_line(line);
+}
+
 /* USB serial: same effects as the settings page, persisted to NVS. */
 static void handle_serial_command(const char *line)
 {
@@ -312,7 +358,7 @@ static void handle_serial_command(const char *line)
     case COMPANION_SERIAL_CMD_UNKNOWN:
         break;
     case COMPANION_SERIAL_CMD_INVALID:
-        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | weather <auto|clear|cloudy|rain|snow> | status | behavior | token\n");
+        print_serial_line("error: usage: goal <1-99> | focus [continuous] | companion | standby | feed | medicine | play | clean | time <epoch> | acc <auto|none|glasses|chef|nightcap|bow|crown|shades> | schedule <wake> <sleep> | weather <auto|clear|cloudy|rain|snow> | status | behavior | mood | event <1-8> | token\n");
         break;
     case COMPANION_SERIAL_CMD_TOKEN: {
         companion_config_t current;
@@ -329,6 +375,23 @@ static void handle_serial_command(const char *line)
     case COMPANION_SERIAL_CMD_BEHAVIOR:
         print_behavior_status();
         break;
+    case COMPANION_SERIAL_CMD_MOOD:
+        print_mood_status();
+        break;
+    case COMPANION_SERIAL_CMD_EVENT: {
+        companion_behavior_t *behavior = companion_ui_behavior();
+        if (!behavior) {
+            print_serial_line("error: behavior unavailable\n");
+            break;
+        }
+        companion_director_force(&behavior->director, result.event,
+                                 (uint32_t)(esp_timer_get_time() / 1000));
+        char ack[64];
+        snprintf(ack, sizeof(ack), "event %u: %s\n", result.event,
+                 companion_director_event_name(result.event));
+        print_serial_line(ack);
+        break;
+    }
     case COMPANION_SERIAL_CMD_GOAL: {
         esp_err_t err = companion_config_set_daily_goal((uint8_t)result.goal);
         if (err != ESP_OK) {

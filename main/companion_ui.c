@@ -1580,6 +1580,15 @@ static const char *behavior_event_label(uint8_t event)
     }
 }
 
+/* Window-world director event, shown in the same transient text slot. */
+static const char *director_event_label(companion_behavior_t *behavior, uint32_t now_ms)
+{
+    if (!behavior) return NULL;
+    uint8_t active = companion_director_active(&behavior->director, now_ms);
+    if (active == COMPANION_EVENT_NONE) return NULL;
+    return companion_director_event_label(active);
+}
+
 /* Tiny 9x8 pixel emblem drawn next to ADULT stage label to show locked-in personality. */
 static void draw_personality_emblem(uint8_t personality)
 {
@@ -1651,12 +1660,23 @@ static const char *pet_action_label(const companion_state_t *state)
     case COMPANION_PET_ACTION_TOO_SICK:    return "NEEDS REST";
     default: break;
     }
+    /*
+     * Interaction rhythm by stage (GROWTH_COMPLEXITY_PLAN.md 3.2.1): the same
+     * invitation, answered in each stage's own voice. Teen gets the deliberately
+     * reluctant "FINE..YUM!" beat, adult answers warmly in its own register.
+     */
     switch (state->pet_action) {
     case COMPANION_PET_ACTION_FEED:
-        return state->pet.stage == COMPANION_PET_STAGE_BABY ? "DEW DROP!" : "YUM!";
+        if (state->pet.stage == COMPANION_PET_STAGE_BABY)   return "DEW DROP!";
+        if (state->pet.stage == COMPANION_PET_STAGE_TEEN)   return "FINE..YUM!";
+        if (state->pet.stage == COMPANION_PET_STAGE_ADULT ||
+            companion_pet_is_golden(&state->pet))           return "COZY!";
+        return "YUM!";
     case COMPANION_PET_ACTION_MEDICINE: return "SOOTHED!";
     case COMPANION_PET_ACTION_PLAY:
-        return state->pet.stage == COMPANION_PET_STAGE_BABY ? "WIGGLE!" : "PLAY!";
+        if (state->pet.stage == COMPANION_PET_STAGE_BABY)   return "WIGGLE!";
+        if (state->pet.stage == COMPANION_PET_STAGE_TEEN)   return "OH, THANKS";
+        return "PLAY!";
     case COMPANION_PET_ACTION_CLEAN: return "SPARKLE!";
     default: return "";
     }
@@ -1821,6 +1841,7 @@ void companion_ui_render(const companion_state_t *state)
         draw_centered_pixel_text(DESKPAL_TIME_CX, 179, pet_action_label(state), 1, text);
     } else {
         const char *event = behavior_event_label(behavior.event);
+        if (!event) event = director_event_label(&s_behavior, now_ms);
         if (event) draw_centered_pixel_text(DESKPAL_TIME_CX, 179, event, 1, text);
     }
 

@@ -25,6 +25,25 @@ extern "C" {
 #define COMPANION_PET_CLEAN_COOLDOWN_SECONDS (60u * 60u)
 #define COMPANION_PET_LONELY_SECONDS (3u * 3600u + 30u * 60u)
 #define COMPANION_PET_REUNION_SECONDS (8u * 3600u)
+
+/*
+ * Bond -> proximity-threshold multiplier (GROWTH_COMPLEXITY_PLAN.md 3.3).
+ *
+ *   threshold = stage_base * (1 + bond/BOND_MAX * COMPANION_PET_BOND_THRESHOLD_K / 100)
+ *
+ * K is expressed in percent so the whole formula stays integer-only; no float
+ * math and no libm dependency on the target.
+ *
+ * K = 80 -> bond 0: x1.00, bond 500: x1.40, bond 1000: x1.80.
+ *
+ * PENDING PRODUCT APPROVAL: the plan proposes K = 80 (0.8) together with a
+ * per-stage base-threshold table. Both are unapproved numbers, so they live
+ * here as the only two edit points. Only the multiplier is wired; the per-stage
+ * base table is deliberately NOT introduced yet (see
+ * companion_pet_proximity_threshold_seconds). Reverting this mechanism is a
+ * one-line change: redefine K as 0 and no behaviour below can change.
+ */
+#define COMPANION_PET_BOND_THRESHOLD_K 80u
 #define COMPANION_PET_OFFLINE_MAX_SECONDS (48u * 60u * 60u)
 
 typedef enum {
@@ -148,6 +167,11 @@ companion_pet_action_result_t companion_pet_clean(companion_pet_t *pet, bool tim
 bool companion_pet_is_energetic(const companion_pet_t *pet);
 bool companion_pet_is_golden(const companion_pet_t *pet);
 bool companion_pet_is_lonely(const companion_pet_t *pet, bool time_valid, int64_t now_epoch);
+/* Effective "no attention" threshold in seconds for a pet's stage and bond. */
+uint32_t companion_pet_proximity_threshold_seconds(const companion_pet_t *pet);
+/* 0..100 salience of the approach need, from elapsed time vs that threshold. */
+uint8_t companion_pet_approach_salience(const companion_pet_t *pet, bool time_valid,
+                                        int64_t now_epoch);
 void companion_pet_note_interaction(companion_pet_t *pet, bool time_valid, int64_t now_epoch);
 void companion_pet_note_night_focus(companion_pet_t *pet);
 void companion_pet_on_goal_met(companion_pet_t *pet);

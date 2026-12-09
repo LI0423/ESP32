@@ -1,5 +1,6 @@
 # ESP-IDF build output and caches
 /build/
+/.cache/
 **/__pycache__/
 *.py[cod]
 

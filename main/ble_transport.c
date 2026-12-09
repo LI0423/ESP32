@@ -4,7 +4,11 @@
 #include <time.h>
 
 #include "cJSON.h"
+#include "companion_behavior.h"
 #include "companion_model.h"
+#include "companion_progress.h"
+#include "companion_schedule.h"
+#include "companion_ui.h"
 #include "deskpal_service.h"
 #include "network.h"
 #include "ota.h"
@@ -256,10 +260,69 @@ static int status_json_access(uint16_t conn_handle, uint16_t attr_handle,
     cJSON_AddNumberToObject(root, "wt", st.weather_temp_c);
     cJSON_AddStringToObject(root, "lt", st.clock);
     cJSON_AddBoolToObject(root, "on", st.online);
+
+    /*
+     * Web journal channel (GROWTH_COMPLEXITY_PLAN.md 3.4 / 8-R).
+     * p/s/a = the three need lines, ev = today's director event, mk/md = the
+     * strongest micro-memory the reason copy may cite, dy = age in days so the
+     * page can phrase "a few days ago" without another read.
+     * Kept tiny on purpose: STATUS_JSON must stay well under the 512B MTU cap.
+     */
+    companion_behavior_t *behavior = companion_ui_behavior();
+    if (behavior) {
+        cJSON *mood = cJSON_AddObjectToObject(root, "mood");
+        cJSON_AddNumberToObject(mood, "p", behavior->approach);
+        cJSON_AddNumberToObject(mood, "s", behavior->return_home);
+        cJSON_AddNumberToObject(mood, "a", behavior->autonomy);
+
+        uint8_t today = companion_behavior_today_event(behavior);
+        cJSON_AddNumberToObject(mood, "ev", today);
+
+        /* Strongest memory still inside its decay window supplies the reason. */
+        uint8_t best_kind = 0;
+        uint8_t best_weight = 0;
+        for (uint8_t i = 0; i < COMPANION_MEMORY_COUNT; i++) {
+            uint8_t weight = companion_behavior_memory_weight(
+                behavior, (companion_behavior_memory_kind_t)i);
+            if (weight > best_weight) {
+                best_weight = weight;
+                best_kind = i;
+            }
+        }
+        cJSON_AddNumberToObject(mood, "mk", best_kind);
+
+        /* md = how many local days ago that memory happened (0 = today). The
+         * memory ring stores a day_key, so use the same calendar helper the rest
+         * of the firmware uses rather than hand-rolled date math. */
+        int32_t memory_day = 0;
+        for (size_t i = 0; i < sizeof(behavior->memory) / sizeof(behavior->memory[0]); i++) {
+            if (behavior->memory[i].kind == best_kind &&
+                behavior->memory[i].weight == best_weight) {
+                memory_day = behavior->memory[i].day;
+                break;
+            }
+        }
+        int32_t age_days = st.pet.age_days > 9999u ? 9999 : (int32_t)st.pet.age_days;
+        int32_t ago = 0;
+        if (best_kind != 0 && memory_day > 0 && st.day_key > 0 &&
+            companion_day_key_gap(memory_day, st.day_key) > 0) {
+            ago = companion_day_key_gap(memory_day, st.day_key);
+        }
+        cJSON_AddNumberToObject(mood, "md", ago > 99 ? 99 : ago);
+        cJSON_AddNumberToObject(mood, "dy", age_days);
+        cJSON_AddNumberToObject(mood, "ph", behavior->director.phase);
+    }
+
     char *text = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!text) return BLE_ATT_ERR_UNLIKELY;
-    int rc = os_mbuf_append(ctxt->om, text, strlen(text));
+    /* The web page reads this in one notification-free read; keep it well under
+     * the 512 B ceiling so the mood object can never silently truncate it. */
+    size_t length = strlen(text);
+    if (length > 500u) {
+        ESP_LOGW(TAG, "status_json %u B exceeds budget", (unsigned)length);
+    }
+    int rc = os_mbuf_append(ctxt->om, text, length);
     free(text);
     return rc;
 }

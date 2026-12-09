@@ -14,6 +14,7 @@ idf_component_register(
         "ble_transport.c"
         "companion_model.c"
         "companion_behavior.c"
+        "companion_director.c"
         "companion_pet.c"
         "companion_progress.c"
         "companion_schedule.c"

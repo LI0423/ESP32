@@ -5,7 +5,8 @@ BIN="$(mktemp "${TMPDIR:-/tmp}/companion_timer_test.XXXXXX")"
 PET_BIN="$(mktemp "${TMPDIR:-/tmp}/companion_pet_test.XXXXXX")"
 FEED_BIN="$(mktemp "${TMPDIR:-/tmp}/companion_feed_sprite_test.XXXXXX")"
 BEHAVIOR_BIN="$(mktemp "${TMPDIR:-/tmp}/companion_behavior_test.XXXXXX")"
-trap 'rm -f "$BIN" "$PET_BIN" "$FEED_BIN" "$BEHAVIOR_BIN"' EXIT
+DIRECTOR_BIN="$(mktemp "${TMPDIR:-/tmp}/companion_director_test.XXXXXX")"
+trap 'rm -f "$BIN" "$PET_BIN" "$FEED_BIN" "$BEHAVIOR_BIN" "$DIRECTOR_BIN"' EXIT
 # Product wall clock is CST-8; host tests must use the same POSIX TZ.
 export TZ=CST-8
 python3 "$ROOT/tools/gen_deskpal_sprites.py" --check
@@ -27,6 +28,7 @@ cc -std=c17 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
    "$ROOT/tools/test_companion_feed_sprite.c" \
    "$ROOT/main/companion_ui.c" \
    "$ROOT/main/companion_behavior.c" \
+   "$ROOT/main/companion_director.c" \
    "$ROOT/main/companion_pet.c" \
    "$ROOT/main/companion_schedule.c" \
    "$ROOT/main/companion_progress.c" \
@@ -36,11 +38,19 @@ cc -std=c17 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
 cc -std=c17 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -I"$ROOT/main" \
    "$ROOT/tools/test_companion_behavior.c" \
    "$ROOT/main/companion_behavior.c" \
+   "$ROOT/main/companion_director.c" \
    "$ROOT/main/companion_pet.c" \
    "$ROOT/main/companion_schedule.c" \
    -o "$BEHAVIOR_BIN"
+cc -std=c17 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -I"$ROOT/main" \
+   "$ROOT/tools/test_companion_director.c" \
+   "$ROOT/main/companion_director.c" \
+   "$ROOT/main/companion_pet.c" \
+   "$ROOT/main/companion_schedule.c" \
+   -o "$DIRECTOR_BIN"
 "$BIN"
 "$PET_BIN"
 "$FEED_BIN"
 "$BEHAVIOR_BIN"
+"$DIRECTOR_BIN"
 python3 "$ROOT/tools/test_deskpal_pak_index.py"

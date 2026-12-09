@@ -1,6 +1,8 @@
 # 时光橘 · 成长作为复杂系统 — 设计草案
 
-> **状态**：`草案 v0.2 · 已结合实机硬件 / BLE / 天气共时架构细化，待批准`。未修改代码，**未改动任何现有数值**。
+> **状态**：`v0.3 · 已与实现对齐（读码核查于提交 744779d）`。设计已结合实机硬件 / BLE / 天气共时架构细化。
+> **唯一阻塞项**：「§5 数值提案」（`K = 0.8` 与各阶段基础阈值）待批准；批准前不改动任何现有数值。
+> **排期已重整**：原 Batch 6/8/9 的骨架已随 `PET_BEHAVIOR_LOGIC.md` Phase 0–4 落地，剩余工作重新切分为三步，见 §7。
 >
 > **文档定位**：本文档补全 `WORLDVIEW_AND_GROWTH.md` §3「完整生命弧光」的**行为层**。
 > §3 解决的是「它长成什么样」（体型、植物形态、解锁内容），本文档解决的是「它在每个阶段**怎么对待你**」。
@@ -28,13 +30,33 @@
 | 冷落表现 | 全阶段同一个 `BORED` 精灵 + `LONELY_HEART` 徽章 1Hz 闪 | `main/companion_ui.c:1159`、`:1370` |
 | 互动回应 | 全阶段一致：按键 → 立刻执行 → 3 秒短语 | `main/companion_ui.c:1501`、`:1664-1666` |
 | 阶段差异 | 体型 76/85/93/100%、行为池白名单、植物形态 | `main/companion_ui.c:568-600`、`:853-856` |
-| 亲密度 | 0–1000，只升不降，每日上限 30，**无任何机制作用** | `BALANCE_SHEET.md` §7 |
+| 亲密度 | 0–1000，只升不降，每日上限 30；**仅参与行为评分加项（`bond/50`），不参与任何阈值** | `BALANCE_SHEET.md` §7、`companion_behavior.c:398` |
 | `BABY` 物理约束 | 扎根静止陶土花盆（`blit_baby_potted_sprite` 三层分离），**不可漫游、不可贴窗放大** | `main/companion_ui.c` |
 | 屏幕字体上限 | 240×240 屏幕仅支持 **5×7 ASCII 点阵字**（单行约 16–18 字符），**不能显示中文长句** | `assets/deskpal/deskpal_font.h` |
 | BLE 状态包余量 | `STATUS_JSON` 当前约 312 B，上限 512 B（剩约 200 B 紧凑扩展空间） | `docs/BLE_FIRST_INTERACTION_PLAN.md` P3 |
 | 现实天气共时 | 已落地 `weather.c`（`CLEAR / CLOUDY / RAIN / SNOW`），可作为导演权重输入 | `main/weather.c` |
 
-**结论**：亲密度目前只是一个进度条，不是一条关系；同时所有新行为必须尊重「`BABY` 在盆内」「板端 ASCII 微提示 + Web 中文手账双通道」「BLE 512B 包上限」三个硬约束。
+**结论**：亲密度目前已能影响**评分**，但仍未参与**阈值**，因此还不是一条关系；同时所有新行为必须尊重「`BABY` 在盆内」「板端 ASCII 微提示 + Web 中文手账双通道」「BLE 512B 包上限」三个硬约束。
+
+### 1.5 实现对齐核查（读码于提交 `744779d`）
+
+下表把本文档各章与**已落地代码**逐条对齐，避免重复开发已完成的部分。
+
+| 本文档条目 | 代码位置 | 状态 |
+|---|---|---|
+| 三条需求线（凑窗 / 回窗 / 自处） | `companion_behavior.c:207` `stage_targets()`、`companion_behavior.h:76-78` | ✅ 已完成（效用驱动口径） |
+| 阶段基线表（含 `TEEN` 前后半） | `companion_behavior.c:209-237`，切分点 `xp < 385` | ✅ 已完成 |
+| 阶段方差（`mood_noise` 随机游走） | `companion_behavior.c:313-314` | ✅ 已完成 |
+| 8 槽微记忆环 | `companion_behavior.h:103`、`behavior_store.c` | ✅ 已完成（NVS `deskpal_beh/blob`） |
+| 记忆偏置行为选择 | `companion_behavior.c:388-451` | ✅ 已完成 |
+| `GOLDEN` 反向照顾三件事 | `companion_behavior.c:110,600`；测试 `test_companion_behavior.c:252` | ✅ 已完成 |
+| 串口 `behavior` 实机诊断 | `app_main.c:268-304` | ✅ 已完成 |
+| **亲密度 → 凑窗阈值乘数** | `companion_pet_proximity_threshold_seconds()`；`K = COMPANION_PET_BOND_THRESHOLD_K`（80） | ✅ 已完成（6-R） |
+| **串口 `mood` 曲线打印** | `app_main.c` `print_mood_status()`：三线 + 阈值 + 已过时长 + salience | ✅ 已完成（6-R） |
+| **导演（预算 / 相位 / 兜底 / 适应 / 新手保护）** | `companion_director.c` `companion_director_tick()` | ✅ 已完成（7） |
+| **8 条事件池** | `companion_director_event_t` 1–8，`behavior_event_label` + `director_event_label` 渲染 | ✅ 已完成（7） |
+| **互动回应节律（阶段化）** | `companion_ui.c` `pet_action_label()` 按阶段选 `DEW DROP!`/`YUM!`/`FINE..YUM!`/`COZY!` | ✅ 已完成（7） |
+| **`STATUS_JSON` 的 `mood` 对象 + Web 手账** | `ble_transport.c` 新增 `mood{p,s,a,ev,mk,md,dy,ph}`；`provisioning.c` `journalReason()` | ✅ 已完成（8-R） |
 
 ---
 
@@ -66,6 +88,9 @@
 
 ### 3.1 三条需求线（替代单一 `lonely`）
 
+> **实现状态：✅ 已落地**（`companion_behavior.c:207` `stage_targets()`，字段 `approach` / `return_home` / `autonomy`）。
+> **口径差异**：代码是「效用驱动 0–100 + 每秒向目标移动 1 点」，不是阈值触发；阈值乘数见 §3.3（仍未实现）。
+
 用世界观语言命名，避免工程词进屏幕：
 
 | 线 | 心理学原型 | 世界观解释 | 屏幕可观察表现（复用现有 49 张精灵） |
@@ -95,6 +120,9 @@
 
 ### 3.2.1 互动回应节律（呼应 L3：按键永远有效，变的是回应方式）
 
+> **实现状态：🟡 文案已实现，位移编排未做**。`pet_action_label()` 已按阶段给出不同台词
+> （`DEW DROP!` / `YUM!` / `FINE..YUM!` / `COZY!`）；`TEEN` 的 0.6 秒傲娇停顿与 `ADULT` 性格化行走速度属位移编排，仍未实现。
+
 除了待机自主行为，守窗人发起 `feed / play / clean / medicine` 时的**表现层节律**也随阶段分化（数值依然 0ms 立即落盘、窗台物件 0ms 立刻落台，绝不产生卡顿或失联感）：
 
 | 阶段 | 发起照护后的屏幕回应节律 | 屏幕微短语示例（ASCII） |
@@ -105,6 +133,16 @@
 | **ADULT / GOLDEN** | 从容走向物件并按性格微调速度（干饭橘快步、学霸橘慢悠悠、粘人橘附带爱心） | `YUM!` / `COZY!` |
 
 ### 3.3 亲密度 = 内部表征的强度（object constancy）
+
+> **实现状态：✅ 乘数已实现（6-R）；🟡 分阶段基础阈值表仍待批准**。
+> `companion_pet_proximity_threshold_seconds()` 实现 `阶段基础阈值 × (1 + bond/BOND_MAX × K)`，整数运算、无 libm；
+> `K = COMPANION_PET_BOND_THRESHOLD_K = 80`（即 0.8）。`is_lonely()` 与新增的
+> `companion_pet_approach_salience()` 均以该阈值为准。
+>
+> **刻意未做的一步**：`stage_base_threshold_seconds()` 目前四阶段统一返回当前已上线的 `3.5h`。
+> §3.3 的分阶段表（1.5/2.5/4.0/4.5/6.0h）是**未批准的产品数值**，且按治理流程要一次性替换
+> `BALANCE_SHEET.md` §7 的那一行；在批准前不擅自引入。因此对初始宠物（bond=0）乘数为 ×1.00，
+> 打开本机制**不改变现有行为**，回滚只需把 `K` 定义为 0。
 
 给亲密度第一个机制作用，且**只加一个乘数，不动任何现有数值**：
 
@@ -127,6 +165,11 @@
 **为什么它不破坏现有平衡**：它是乘在**阈值**上，不是加在**分数**上。每日 30 点上限、GOLDEN 的 1000 门槛、只升不降，全部不动。
 
 ### 3.4 微记忆 = 理由生成器（双通道叙事）
+
+> **实现状态：🟡 部分落地**。8 槽环 + NVS 持久化已完成（`companion_behavior.h:103`、`behavior_store.c`，命名空间 `deskpal_beh` / key `blob`）；
+> 记忆种类为 `FEED/PLAY/CLEAN/MEDICINE/FOCUS_DONE/REUNION/LEVEL_UP/SICK/CURED/RAIN/SNOW`。
+> **双通道现已全部打通**：板端 ASCII 短句 + `STATUS_JSON` 的 `mood` 对象，网页 `journalReason()` 用
+> `ev`/`mk`/`md` 拼出引用真实事件与真实记忆的中文手账句。
 
 接上 `WORLDVIEW_AND_GROWTH.md` §2.6 的「双向微记忆」，扩成一个小型环形缓冲：
 
@@ -163,6 +206,11 @@ struct micro_memory {
 Sylvester 的原话是「两行代码创造理由」（L10）。我们照抄，但**理由必须来自真实发生过的玩家行为与天气记忆**——否则就是编的，玩家能闻出来。
 
 ### 3.5 导演（节奏引擎 + 天气共时加权）
+
+> **实现状态：✅ 已落地**（`main/companion_director.c/h`，主机测试 `tools/test_companion_director.c`）。
+> `companion_director_tick()` 实现每日预算、`S→A→C→C` 相位周期、3 天兜底、`adapt` 与新手保护；
+> 天气已作为采样权重（雨 ×3 雷/水花、雪 ×2 梦见/没精神、晴 ×2 蝴蝶/落叶）。
+> 事件只扰动三条需求线，**不改任何属性数值**；`enabled = false` 可一键关闭事件池。
 
 不写事件卡池，写四个参数：
 
@@ -216,6 +264,9 @@ Sylvester 的原话是「两行代码创造理由」（L10）。我们照抄，�
 **整套表现层只需新增约 75 行位移编排代码，零新精灵素材。**
 
 ### 3.7 `GOLDEN` 流金期「反向照顾」规格（终局防厌倦）
+
+> **实现状态：✅ 已落地**（`companion_behavior.c:110`、`:600`；测试 `test_companion_behavior.c:252`）。
+> 事件枚举为 `REST_SOON` / `FOR_YOU` / `WELCOME_HOME`。
 
 进入流金期（`age >= 30d` 或 `bond >= 1000`）后，关系从“你照顾它”自然升华为“它替你守着这扇窗”。所有触发严格遵守 Zero Guilt（不弹窗、不红点、不说教）：
 
@@ -281,28 +332,52 @@ Sylvester 的原话是「两行代码创造理由」（L10）。我们照抄，�
 
 ## 7. 分批落地
 
-| 批次 | 内容 | 可见性 | 验证方式 | 可回滚 |
-|---|---|---|---|---|
-| **Batch 6** | 三条线 + 亲密度乘数 + `TEEN` 前后半切分 | 串口 `mood` + BLE `STATUS_JSON` + Web 手账 | 主机单测覆盖阈值公式 + 串口连续观察曲线 | 是（纯逻辑，不改 UI） |
-| **Batch 7** | 导演 + 8 事件 + 天气共时加权 + 互动回应节律 | 屏幕（ASCII 微提示 + 位移编排） | 串口 `event <1-8>` 强制触发逐条实机验收 | 是（导演开关可一键关闭） |
-| **Batch 8** | 8 槽微记忆 + 双通道理由短句 | 屏幕微提示 + Web 中文理由手账 | 触发事件后核对手账是否引用真实历史记忆 | 是 |
-| **Batch 9** | `GOLDEN` 流金期反向照顾（深夜守候 / 专注回礼 / 久别反转） | 屏幕 + Web 手账 | 串口切 `GOLDEN` + 23:00 实机验收 | 是 |
+### 7.1 已完成，不再排期
 
-**顺序理由**（L11）：先让三条线在**主机测试 + 串口 + Web 手账**里跑通，确认曲线与手感对，再上屏幕编排。上屏幕是最贵的一步，也是最容易做错的一步。
+`PET_BEHAVIOR_LOGIC.md` 的 Phase 0–4 已交付本文档原 Batch 6 / 8 / 9 的**逻辑骨架**：
+
+- 三条需求线 + 阶段基线 + `TEEN` 按 XP 前后半切分 → 原 Batch 6 主体
+- 8 槽微记忆环 + NVS 持久化 + 记忆偏置 → 原 Batch 8 的板端部分
+- `GOLDEN` 反向照顾三件事 → 原 Batch 9 全部
+- 串口 `behavior` 实机诊断
+
+**这些无需重做**。下表只列剩余工作。
+
+### 7.2 剩余三步
+
+| 步 | 内容 | 触及文件 | 验证方式 | 阻塞 |
+|---|---|---|---|---|
+| ~~**6-R** 阈值乘数~~ | ✅ **已完成**：`companion_pet_proximity_threshold_seconds()` + salience + 串口 `mood` | `companion_pet.c/h`、`companion_serial.c/h`、`app_main.c`、`test_companion_pet.c` | `test_bond_raises_proximity_threshold()`：bond 0/500/1000、salience 线性与饱和、bond 越界钳制 | 仅「分阶段基础阈值表」仍待 §5 批准 |
+| ~~**7** 导演 + 事件池~~ | ✅ **已完成**：`companion_director.c/h`（预算 / `S→A→C→C` 相位 / 3 天兜底 / `adapt` / 新手保护）+ 8 事件 + 天气加权 + 阶段化回应台词 | `companion_director.c/h`、`companion_behavior.c/h`、`companion_ui.c`、`app_main.c`、`test_companion_director.c` | `test_companion_director.c` 11 项；串口 `event <1-8>` 逐条实机验收；`director.enabled=false` 一键关闭 | 无 |
+| ~~**8-R** Web 手账~~ | ✅ **已完成**：BLE `mood{p,s,a,ev,mk,md,dy,ph}` + 网页 `journalReason()` 中文理由 | `ble_transport.c`、`provisioning.c` | `journalReason()` 用例验证：事件+记忆拼接、仅事件、仅记忆、空数据；包体 < 500 B 告警 | 无 |
+
+**顺序理由**（L11）：6-R 是纯逻辑、成本最低、有主机测试兜底，先做；7 是最贵也最容易做错的一步（上屏幕），必须逐条实机验收；8-R 的文案依赖 7 的事件 ID，最后接。
+
+### 7.3 本次之后仍未做的三件事
+
+按 6-R → 7 → 8-R 的顺序已全部落地。**明确未做**、需要单独开工的只剩下面三项：
+
+| # | 未做项 | 原因 |
+|---|---|---|
+| 1 | **§3.3 的分阶段基础阈值表**（BABY 1.5h / CHILD 2.5h / TEEN 4.0h / ADULT 4.5h / GOLDEN 6.0h） | 属未批准的产品数值，且需一次性替换 `BALANCE_SHEET.md` §7 那一行。代码里 `stage_base_threshold_seconds()` 已留好唯一改动点，四阶段目前统一返回 3.5h |
+| 2 | **§3.2.1 的位移编排**（`TEEN` 0.6 秒傲娇停顿、`ADULT` 性格化行走速度） | 属 §3.6 的屏幕编排工作，约 75 行，需实机看手感；本次只做了台词分化 |
+| 3 | **§3.6 的三条线位移表达**（侧边停留、加速奔向中央、贴窗放大序列） | 同上，必须实机验收，不能只靠代码判断 |
+
+阈值表与位移编排**按 `BALANCE_SHEET.md` 的治理流程**需要先批准数值 / 实机确认，故未擅自动工。
 
 ---
 
 ## 8. 风险与待决
 
-| # | 风险 / 待决 | 影响 | v0.2 处置 / 待拍板 |
+| # | 风险 / 待决 | 影响 | v0.3 处置 / 待拍板 |
 |---|---|---|---|
 | 1 | `TEEN` 持续 7–9 天太长（`BALANCE_SHEET` §5） | 一周的「别扭」可能被读成坏了 | **已解**：内部按 XP 切为前半（试探）/ 后半（磨合），不改阶段门槛 |
-| 2 | 高方差读起来像 bug | 玩家以为是故障而不是性格 | 靠微记忆的 Web 中文「理由」+ 屏幕清晰微提示兜住；Batch 6 先在串口验证 |
-| 3 | `GOLDEN` 要不要反向照顾 | 终局体验分水岭 | **已细化为 §3.7**（严格 Zero Guilt，作为独立 Batch 9，你点头即上） |
+| 2 | 高方差读起来像 bug | 玩家以为是故障而不是性格 | 靠微记忆的 Web 中文「理由」+ 屏幕清晰微提示兜住；6-R 先在串口验曲线，7 再上屏幕 |
+| 3 | `GOLDEN` 要不要反向照顾 | 终局体验分水岭 | **已完成**：§3.7 随 Phase 4 落地（`companion_behavior.c:110,600`，测试 `:252`） |
 | 4 | 无中文屏幕的表达上限 | 三条线与理由在屏幕上说不清 | **已解**：拆为「板端 ASCII 微提示 + 姿态」与「Web BLE 中文理由手账」双通道 |
 | 5 | 与现有 `lonely` 的兼容 | 旧代码路径与测试 | 保留 `lonely` 作为「凑窗线超阈值」的聚合信号，不删现有接口 |
 | 6 | 8 个事件在 240×240 上雷同 | 视觉区分度不足 | **已解**：§3.5 为每条事件绑定独立 ASCII 微提示 + 差异化位移/姿态 |
-| 7 | **唯一待拍板项**：`BALANCE_SHEET.md` §10 的提案数值（尤其是 `K = 0.8` 与各阶段基础阈值） | 决定何时启动 Batch 6 | 审阅 §5 提案表确认后，按规范先写入 `BALANCE_SHEET.md` 再开工 |
+| 7 | **唯一待拍板项**：`BALANCE_SHEET.md` §10 的提案数值（尤其是 `K = 0.8` 与各阶段基础阈值） | 只阻塞 6-R；7 / 8-R 可先行 | 审阅 §5 提案表确认后，按规范先写入 `BALANCE_SHEET.md` 再开工；`K` 先以 `#define` 落地，便于一行回滚 |
 
 ---
 

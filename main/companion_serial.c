@@ -65,6 +65,7 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
     out->wake_hour = 8;
     out->sleep_hour = 22;
     out->weather_mode = 0;
+    out->event = 0;
     if (!line) return;
 
     const char *p = skip_space(line);
@@ -86,6 +87,20 @@ void companion_serial_parse(const char *line, companion_serial_result_t *out)
     }
     if (word_is(word, word_length, "behavior")) {
         out->command = no_args ? COMPANION_SERIAL_CMD_BEHAVIOR : COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
+    if (word_is(word, word_length, "mood")) {
+        out->command = no_args ? COMPANION_SERIAL_CMD_MOOD : COMPANION_SERIAL_CMD_INVALID;
+        return;
+    }
+    if (word_is(word, word_length, "event")) {
+        uint32_t event = 0;
+        if (!parse_uint(rest, &event) || event < 1u || event > 8u) {
+            out->command = COMPANION_SERIAL_CMD_INVALID;
+            return;
+        }
+        out->command = COMPANION_SERIAL_CMD_EVENT;
+        out->event = (uint8_t)event;
         return;
     }
     if (word_is(word, word_length, "focus")) {

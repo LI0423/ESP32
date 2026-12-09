@@ -1,6 +1,6 @@
 # DeskPal 数值与规则单一来源（Balance Sheet）
 
-> **文档定位**：本表是产品数值与判定规则的**唯一来源**。`WORLDVIEW_AND_GROWTH.md` 负责叙事与原则，`DESIGN_COMPANION_MODE.md` 负责交互与实现，两者不得另写数值。任何数值变更必须先改本表，再同步代码、测试和两份文档。
+> **文档定位**：本表是产品数值与判定规则的**唯一来源**。`WORLDVIEW_AND_GROWTH.md` 负责叙事与原则，`PET_BEHAVIOR_LOGIC.md` 负责行为决策，`VALIDATION.md` 负责验证记录；其他文档不得另写数值。任何数值变更必须先改本表，再同步代码、测试和叙事文档。
 
 ## 1. 代谢与消耗
 
@@ -110,8 +110,8 @@
 
 ## 10. 需求三线与窗外事件导演
 
-> **状态**：`已实现并上线于代码`，数值取自 `GROWTH_COMPLEXITY_PLAN.md` §5 提案。
-> 本节是这些数值的**唯一口径**；后续调整必须先改本节，再同步代码与两份文档。
+> **状态**：`已实现并上线于代码`。
+> 本节是这些数值的**唯一口径**；后续调整必须先改本节，再同步代码与文档。
 > 实现：`main/companion_pet.c`（阈值）、`main/companion_director.c`（导演）、`main/companion_behavior.c`（需求线）。
 
 ### 10.1 三条需求线
@@ -147,10 +147,7 @@
 | bond = 500 | ×1.40 → 4.9 小时 |
 | bond = 1000 | ×1.80 → 6.3 小时 |
 
-> **待批准的差异**：`GROWTH_COMPLEXITY_PLAN.md` §3.3 提案的分阶段基础阈值为
-> BABY 1.5h / CHILD 2.5h / TEEN 4.0h / ADULT 4.5h / GOLDEN 6.0h，
-> 但该表会改变所有现存宠物的行为，且需一次性替换原 §7 的「3.5 小时」行，**尚未批准**。
-> 代码中 `stage_base_threshold_seconds()` 是唯一改动点，四阶段目前统一返回 3.5h。
+> 当前代码四个成长阶段统一使用 `3.5 小时` 基础阈值；分阶段阈值未采用，避免改变现存宠物的行为。`stage_base_threshold_seconds()` 是唯一改动点。
 
 `lonely` 仍作为「凑窗超阈值」的聚合信号保留，`GOLDEN` 永不进入 `lonely`。
 

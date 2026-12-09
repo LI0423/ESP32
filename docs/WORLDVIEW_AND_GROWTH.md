@@ -80,7 +80,7 @@
 | **2. 邀请式互动** | 在窗台放果粒 / 小球 / 晚安糖 / 擦窗台 | 窗台**立刻出现可见物件**；它随后按当下状态走过来回应（或吃饱/困了时温柔晃叶暂留） | 明确的互动痕迹 + 活物般的呼吸感 |
 | **3. 双向奔赴** | 你抬头看它一眼 | 它偶尔**主动凑近窗玻璃**眨眼看你、或留下时光切片 | “它也记得我”的惊喜与回头欲 |
 
-> **互动翻译约定**：工程层（串口与 HTTPS API）保留 `feed / play / clean / medicine / focus / standby` 兼容命名；屏幕视觉与 Web「时光橘小屋」全面采用窗台语言（放暖光果粒 / 放小球 / 擦窗台 / 放晚安糖 / 凝出微光 / 熄灯安睡）。详细状态机与视觉规格见 `docs/PRODUCT_VISION_WINDOW_WORLD.md`。
+> **互动翻译约定**：工程层（串口与 BLE CONTROL）保留 `feed / play / clean / medicine / focus / standby` 兼容命名；屏幕视觉与 Web「时光橘小屋」全面采用窗台语言（放暖光果粒 / 放小球 / 擦窗台 / 放晚安糖 / 凝出微光 / 熄灯安睡）。行为状态机见 `docs/PET_BEHAVIOR_LOGIC.md`。
 
 这也解释了为什么 Web 端叫「时光橘小屋」而不是「后台」：那是你放在窗台上的**手账与调光旋钮**，不是控制台。
 
@@ -228,8 +228,8 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **Batch 1** | 昼夜四幕氛围、6 款叠层配饰、4 性格小剧场、37 精灵画风统一、照护微特效、进化与庆祝仪式、专注细进度条、深夜远星 | `companion_ui.c` / `companion_model.c` / `assets` | ✅ 已完成 |
 | **Batch 2** | **对齐 `BALANCE_SHEET.md` 数值规则** + **头顶植物 4 阶段视觉进化**（嫩单芽 → 绿叶 → 白花苞 → 盛放小白花）+ **Web 端重塑为「时光橘小屋」**（折叠调试 JSON、遵循禁用词规范、时光手账含昵称落款/相遇纪念/含苞期伏笔、8 枚窗边时光切片图鉴） | `companion_pet.c` + `assets/deskpal/pet-v2/` + `provisioning.c` | ✅ 已完成 |
-| **Batch 3A** | **四季微粒流转 & 窗台性格小物** + **Stage 4 流金期与自愿结籽传承**（独立 NVS 家族纪念册 + `/api/pet/legacy`） | `companion_ui.c` + `companion_pet.c` + `config_store.c` + `provisioning.c` | ✅ 已完成 |
-| **Batch 4** | **窗内世界与邀请式互动**（4 阶段 240×240 64 色绘本背景 + 昼夜调色板染色 + 4 阶段极简 64 色角色演进 + 阶段差异化互动与自主行为 + 窗台像素小物/留痕物件 + 靠近玻璃凝视 + Web 端分阶段文案），详见 `docs/PRODUCT_VISION_WINDOW_WORLD.md` | `companion_ui.c` + `asset_store.c` + `provisioning.c` + `assets` | ✅ 已完成 |
+| **Batch 3A** | **四季微粒流转 & 窗台性格小物** + **Stage 4 流金期与自愿结籽传承**（独立 NVS 家族纪念册 + BLE `CONTROL 0x50 LEGACY`） | `companion_ui.c` + `companion_pet.c` + `config_store.c` + `provisioning.c` | ✅ 已完成 |
+| **Batch 4** | **窗内世界与邀请式互动**（4 阶段 240×240 64 色绘本背景 + 昼夜调色板染色 + 4 阶段极简 64 色角色演进 + 阶段差异化互动与自主行为 + 窗台像素小物/留痕物件 + 靠近玻璃凝视 + Web 端分阶段文案），详见归档 `docs/archive/PRODUCT_VISION_WINDOW_WORLD_Batch4.md` | `companion_ui.c` + `asset_store.c` + `provisioning.c` + `assets` | ✅ 已完成 |
 | **Batch 5** | **现实天气共时**（Open-Meteo 免 Key 后台同步 + 阴/雨/雪调色板氛围层 + 雨丝/水花/飘雪 + `CHILD+` 雨天像素小荷叶伞 + Web 城市设置与手账雨雪句 + 串口 `weather` 预览） | `weather.c` + `companion_ui.c` + `provisioning.c` + `assets` | ✅ 已完成 |
 
 ---
@@ -255,4 +255,4 @@ flowchart LR
 
 ## 10. 数值单一来源
 
-所有数值（代谢速率、奖励、冷却、阶段门槛、性格被动、亲密度规则、时间分段）以 **`docs/BALANCE_SHEET.md`** 为唯一来源。本文档与 `DESIGN_COMPANION_MODE.md` 只引用，不另写数字。改数值的顺序是：**先改 BALANCE_SHEET → 再改代码与测试 → 最后同步两份文档的叙述**。
+所有数值（代谢速率、奖励、冷却、阶段门槛、性格被动、亲密度规则、时间分段）以 **`docs/BALANCE_SHEET.md`** 为唯一来源。本文档与 `PET_BEHAVIOR_LOGIC.md` 只引用，不另写数字。改数值的顺序是：**先改 BALANCE_SHEET → 再改代码与测试 → 最后同步叙事与行为文档**。

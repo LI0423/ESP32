@@ -2,6 +2,18 @@
 
 ESP32-S3 桌面电子宠物：240×240 单屏像素角色、实时生理消耗、照护与成长、NVS 持久化、WiFi 网络校时和 OTA。番茄钟保留为获取照护资源与经验的辅助系统。
 
+## 文档
+
+完整索引见 [`docs/README.md`](docs/README.md)。当前 canonical 文档：
+
+- 世界观与原则：`docs/WORLDVIEW_AND_GROWTH.md`
+- 数值唯一来源：`docs/BALANCE_SHEET.md`
+- 行为层：`docs/PET_BEHAVIOR_LOGIC.md`
+- 验证记录：`docs/VALIDATION.md`
+- 硬件：`docs/HARDWARE.md`
+
+旧设计稿与 BLE 迁移规划已归档到 `docs/archive/`，不再作为实现依据。
+
 ## 当前功能
 
 - 无实体按键、旋转编码器、触摸或音频；通过 BLE 与 USB 串口交互，OTA 走 HTTPS

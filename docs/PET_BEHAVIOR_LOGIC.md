@@ -4,6 +4,8 @@
 > 行为层输出语义意图，现有渲染层负责映射到已有精灵。
 >
 > 当前状态：**Phase 0–4 全部已实现**（`main/companion_behavior.c/h`、`main/behavior_store.c/h`）。
+>
+> 相关：窗外事件导演与 drama budget 见 `BALANCE_SHEET.md` §10 / `main/companion_director.c`；数值唯一来源仍是 `BALANCE_SHEET.md`。
 
 ## 1. 目标
 

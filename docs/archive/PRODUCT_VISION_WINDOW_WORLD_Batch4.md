@@ -1,5 +1,9 @@
 # 桌面微光窗：「窗内世界 + 邀请式互动」细化实施规格
 
+> **历史文档 / ARCHIVED**：本文件保留设计演进记录，不再作为当前实现或数值依据。
+> 当前唯一入口见 `docs/README.md`；行为以 `docs/PET_BEHAVIOR_LOGIC.md` 为准，数值以 `docs/BALANCE_SHEET.md` 为准。
+
+
 > **文档状态**：已确认并融入 `docs/WORLDVIEW_AND_GROWTH.md` 第一、二章。本文档作为 **Batch 4** 的详细交互与画面实施细则；**不修改 `docs/BALANCE_SHEET.md` 中的任何数值、冷却与成长门槛**。
 
 ---

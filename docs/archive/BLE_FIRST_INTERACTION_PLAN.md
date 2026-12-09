@@ -1,5 +1,9 @@
 # DeskPal 蓝牙优先交互架构：评估与实施规划
 
+> **历史文档 / ARCHIVED**：本文件保留设计演进记录，不再作为当前实现或数值依据。
+> 当前唯一入口见 `docs/README.md`；行为以 `docs/PET_BEHAVIOR_LOGIC.md` 为准，数值以 `docs/BALANCE_SHEET.md` 为准。
+
+
 > **文档状态**：规划已拍板网页交付方案 **A**。本文不修改代码、不改变当前 HTTPS 行为。目标形态：**所有交互与状态传输走 BLE，板端 HTTPS 仅保留 `GET /` 静态页面与 OTA**。
 
 ---

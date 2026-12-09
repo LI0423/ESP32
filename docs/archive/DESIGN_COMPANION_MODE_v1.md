@@ -1,5 +1,9 @@
 # DeskPal 双模式成长与陪伴系统设计文档
 
+> **历史文档 / ARCHIVED**：本文件保留设计演进记录，不再作为当前实现或数值依据。
+> 当前唯一入口见 `docs/README.md`；行为以 `docs/PET_BEHAVIOR_LOGIC.md` 为准，数值以 `docs/BALANCE_SHEET.md` 为准。
+
+
 版本：v1.0（Approved）
 日期：2026-11-27
 适用项目：`DesktopCompanion`（ESP32-S3 / 240×240 单屏像素桌面宠物）

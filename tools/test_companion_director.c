@@ -267,6 +267,40 @@ static void test_newbie_protection(void)
     }
 }
 
+/* Cadence: the S(1) A(1) C(2) cycle means one event per four days, so a long
+ * run must land near 25% regardless of seed. This catches a phase machine that
+ * stalls, double-fires, or drifts when C is lengthened. */
+static void test_event_cadence(void)
+{
+    for (uint32_t seed = 1; seed <= 5; seed++) {
+        companion_director_t d;
+        companion_director_init(&d, seed);
+        d.enabled = true;
+
+        int fired = 0;
+        for (int day = 0; day < 40; day++) {
+            companion_state_t state = make_state();
+            state.pet.age_days = 30;
+            state.pet.stage = COMPANION_PET_STAGE_ADULT;
+            state.day_key = 20261201 + day;
+            state.weather = (companion_weather_t)(day % 4);
+            for (int hour = 0; hour < 24; hour++) {
+                snprintf(state.clock, sizeof(state.clock), "%02d:30", hour);
+                uint32_t now = (uint32_t)day * 86400000u + (uint32_t)hour * 3600000u;
+                if (companion_director_tick(&d, &state, now) != COMPANION_EVENT_NONE)
+                    fired++;
+            }
+        }
+        /* 40 days at one-per-four = 10. Require the exact cycle, not a range:
+         * the machine is deterministic given a seed. */
+        if (fired != 10) {
+            fprintf(stderr, "seed %u fired %d events in 40 days, expected 10\n",
+                    seed, fired);
+            assert(fired == 10);
+        }
+    }
+}
+
 /* Same seed reproduces the same schedule. */
 static void test_deterministic(void)
 {
@@ -309,6 +343,7 @@ int main(void)
     test_event_expiry_and_force();
     test_weather_weighting();
     test_newbie_protection();
+    test_event_cadence();
     test_deterministic();
     test_effects_are_bounded();
     puts("companion director tests passed");

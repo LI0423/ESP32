@@ -53,4 +53,13 @@ cc -std=c17 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -I"$ROOT/main" \
 "$FEED_BIN"
 "$BEHAVIOR_BIN"
 "$DIRECTOR_BIN"
+# 30-day cadence report for the window-event director (informational).
+cc -std=c17 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -I"$ROOT/main" \
+   "$ROOT/tools/director_sim.c" \
+   "$ROOT/main/companion_director.c" \
+   "$ROOT/main/companion_pet.c" \
+   "$ROOT/main/companion_schedule.c" \
+   -o "$ROOT/build/director_sim" 2>/dev/null \
+   && "$ROOT/build/director_sim" 30 2>/dev/null | grep -E "days,|phase days" \
+   || echo "director sim skipped"
 python3 "$ROOT/tools/test_deskpal_pak_index.py"

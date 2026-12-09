@@ -80,8 +80,10 @@ static void test_one_event_per_day(void)
     }
     assert(fired == 0);
 
-    /* At 21:00 the day's single event is released exactly once. */
-    state.clock[0] = '2'; state.clock[1] = '1';
+    /* Inside the 11:00-21:00 window the day's single event is released once.
+     * 20:00 is the only hour guaranteed to be past *any* target drawn from
+     * 11..20 while still inside the window. */
+    state.clock[0] = '2'; state.clock[1] = '0';
     for (uint32_t t = 100000u; t < 200000u; t += 1000u) {
         if (companion_director_tick(&d, &state, t) != COMPANION_EVENT_NONE) fired++;
     }
@@ -102,7 +104,7 @@ static void test_phase_cycle(void)
     companion_state_t state = make_state();
     state.pet.age_days = 10;
     state.pet.stage = COMPANION_PET_STAGE_ADULT;
-    state.clock[0] = '2'; state.clock[1] = '1';
+    state.clock[0] = '2'; state.clock[1] = '0';
 
     assert(d.phase == (uint8_t)COMPANION_DIRECTOR_PHASE_STIRRING);
     int firing_days = 0;
@@ -116,6 +118,61 @@ static void test_phase_cycle(void)
     assert(firing_days == 2);
 }
 
+/* Regression: an event scheduled for 11:00 must NOT fire when the board only
+ * becomes aware of the time at 22:00+ (late boot), nor fire at night at all. */
+static void test_no_event_outside_day_window(void)
+{
+    companion_director_t d;
+    companion_director_init(&d, 555u);
+    d.enabled = true;
+    companion_state_t state = make_state();
+    state.pet.age_days = 10;
+    state.pet.stage = COMPANION_PET_STAGE_ADULT;
+    d.target_hour = 11; /* earliest slot, the worst case for a stale fire */
+
+    const char *late[] = {"21:00", "22:30", "23:59", "00:10", "05:00"};
+    for (size_t i = 0; i < sizeof(late) / sizeof(late[0]); i++) {
+        strcpy(state.clock, late[i]);
+        for (uint32_t t = 0; t < 20u * 1000u; t += 1000u) {
+            assert(companion_director_tick(&d, &state, t) == COMPANION_EVENT_NONE);
+        }
+    }
+
+    /* Inside the window and past any drawn target hour it does fire.
+     * NOTE: roll_day() re-draws target_hour from 11..20, so a target set by the
+     * test is overwritten - 20:30 is the only safe "past target" time. */
+    strcpy(state.clock, "20:30");
+    companion_director_event_t fired = COMPANION_EVENT_NONE;
+    for (uint32_t t = 0; t < 20u * 1000u; t += 1000u) {
+        companion_director_event_t e = companion_director_tick(&d, &state, t);
+        if (e != COMPANION_EVENT_NONE) { fired = e; break; }
+    }
+    assert(fired != COMPANION_EVENT_NONE);
+}
+
+/* An unusable clock (invalid time or the "--:--" placeholder) never fires. */
+static void test_invalid_clock_never_fires(void)
+{
+    companion_director_t d;
+    companion_director_init(&d, 606u);
+    d.enabled = true;
+    companion_state_t state = make_state();
+    state.pet.age_days = 10;
+    state.pet.stage = COMPANION_PET_STAGE_ADULT;
+
+    strcpy(state.clock, "--:--");
+    state.time_valid = true; /* worst case: bogus clock but claimed valid */
+    for (uint32_t t = 0; t < 20u * 1000u; t += 1000u) {
+        assert(companion_director_tick(&d, &state, t) == COMPANION_EVENT_NONE);
+    }
+
+    strcpy(state.clock, "15:00");
+    state.time_valid = false;
+    for (uint32_t t = 21u * 1000u; t < 40u * 1000u; t += 1000u) {
+        assert(companion_director_tick(&d, &state, t) == COMPANION_EVENT_NONE);
+    }
+}
+
 /* Focus mode and sleep must never be disturbed by an event. */
 static void test_no_event_during_focus(void)
 {
@@ -123,7 +180,7 @@ static void test_no_event_during_focus(void)
     companion_director_init(&d, 999u);
     d.enabled = true;
     companion_state_t state = make_state();
-    state.clock[0] = '2'; state.clock[1] = '2';
+    state.clock[0] = '2'; state.clock[1] = '0'; /* inside window, past target */
     state.phase = COMPANION_PHASE_FOCUS;
 
     for (uint32_t t = 0; t < 20u * 1000u; t += 1000u) {
@@ -138,7 +195,7 @@ static void test_kill_switch(void)
     companion_director_init(&d, 424242u);
     d.enabled = false;
     companion_state_t state = make_state();
-    state.clock[0] = '2'; state.clock[1] = '2';
+    state.clock[0] = '2'; state.clock[1] = '0'; /* inside window, past target */
 
     for (uint32_t t = 0; t < 40u * 1000u; t += 1000u) {
         assert(companion_director_tick(&d, &state, t) == COMPANION_EVENT_NONE);
@@ -174,7 +231,7 @@ static void test_weather_weighting(void)
         companion_state_t state = make_state();
         state.pet.stage = COMPANION_PET_STAGE_TEEN; /* budget 60 */
         state.day_key = 20261201 + day;
-        state.clock[0] = '2'; state.clock[1] = '2';
+        state.clock[0] = '2'; state.clock[1] = '0';
 
         state.weather = COMPANION_WEATHER_CLEAR;
         if (companion_director_tick(&d, &state, 1000u) == COMPANION_EVENT_THUNDER)
@@ -200,7 +257,7 @@ static void test_newbie_protection(void)
         d.enabled = true;
         companion_state_t state = make_state();
         state.pet.stage = COMPANION_PET_STAGE_CHILD;
-        state.clock[0] = '2'; state.clock[1] = '2';
+        state.clock[0] = '2'; state.clock[1] = '0';
 
         companion_director_event_t e = companion_director_tick(&d, &state, 1000u);
         if (e == COMPANION_EVENT_NONE) continue;
@@ -218,7 +275,7 @@ static void test_deterministic(void)
     companion_director_init(&b, 31337u);
     a.enabled = b.enabled = true;
     companion_state_t state = make_state();
-    state.clock[0] = '2'; state.clock[1] = '2';
+    state.clock[0] = '2'; state.clock[1] = '0';
 
     for (uint32_t t = 0; t < 40000u; t += 500u) {
         companion_director_event_t ea = companion_director_tick(&a, &state, t);
@@ -245,6 +302,8 @@ int main(void)
     test_baby_never_fires();
     test_one_event_per_day();
     test_phase_cycle();
+    test_no_event_outside_day_window();
+    test_invalid_clock_never_fires();
     test_no_event_during_focus();
     test_kill_switch();
     test_event_expiry_and_force();

@@ -11,6 +11,10 @@
 /* Newbie protection: the first days only produce pleasant events. */
 #define DIRECTOR_NEWBIE_DAYS 3
 
+/* Daily fire window: the event is scheduled inside [start, end). */
+#define DIRECTOR_WINDOW_START_HOUR 11u
+#define DIRECTOR_WINDOW_END_HOUR 21u
+
 /* Fallback: this many consecutive quiet days forces a stirring day. */
 #define DIRECTOR_CALM_FALLBACK_DAYS 3u
 
@@ -36,6 +40,21 @@ static uint32_t rand_between(companion_director_t *d, uint32_t lo, uint32_t hi)
 {
     if (hi <= lo) return lo;
     return lo + (xs32(&d->rng) % (hi - lo + 1u));
+}
+
+/*
+ * Parse "HH:MM" from state->clock, or -1 when the clock is not usable.
+ * companion_model.c formats this with strftime("%H:%M") and writes "--:--" when
+ * the time is invalid, but the dash test also guards against any future change.
+ */
+static int parse_hour(const companion_state_t *state)
+{
+    if (!state || !state->time_valid) return -1;
+    char tens = state->clock[0];
+    char ones = state->clock[1];
+    if (tens < '0' || tens > '9' || ones < '0' || ones > '9') return -1;
+    int hour = (tens - '0') * 10 + (ones - '0');
+    return hour < 24 ? hour : -1;
 }
 
 uint8_t companion_director_budget_for_stage(uint8_t stage)
@@ -123,7 +142,8 @@ static void roll_day(companion_director_t *d, const companion_state_t *state)
     d->active_event = COMPANION_EVENT_NONE;
     d->active_until_ms = 0;
     d->budget = companion_director_budget_for_stage(state->pet.stage);
-    d->target_hour = (uint8_t)rand_between(d, 11u, 20u);
+    d->target_hour = (uint8_t)rand_between(d, DIRECTOR_WINDOW_START_HOUR,
+                                          DIRECTOR_WINDOW_END_HOUR - 1u);
 
     /* Adapt: care quality only changes how talkative the pet is. It never
      * touches a stat and never manufactures a loss (Zero Guilt). */
@@ -236,13 +256,15 @@ companion_director_event_t companion_director_tick(companion_director_t *d,
     /* Never disturb focus mode or sleep: the pet is otherwise occupied. */
     if (state->phase != COMPANION_PHASE_COMPANION) return COMPANION_EVENT_NONE;
 
-    /* Fire once the scheduled hour has arrived. */
-    int hour = -1;
-    if (state->clock[0] && state->time_valid) {
-        hour = (state->clock[0] - '0') * 10 + (state->clock[1] - '0');
-    }
+    /*
+     * Fire once the scheduled hour has arrived, but only inside the day window.
+     * The upper bound matters: a board that boots at 22:00 must not release an
+     * event that was scheduled for 11:00, and the night belongs to sleep.
+     */
+    int hour = parse_hour(state);
     if (hour < 0) return COMPANION_EVENT_NONE;
-    if ((uint8_t)hour < d->target_hour) return COMPANION_EVENT_NONE;
+    if (hour < (int)d->target_hour || hour >= (int)DIRECTOR_WINDOW_END_HOUR)
+        return COMPANION_EVENT_NONE;
     if (d->budget == 0) return COMPANION_EVENT_NONE;
 
     uint8_t event = sample_event(d, state);
